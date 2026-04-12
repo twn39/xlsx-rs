@@ -208,7 +208,7 @@ impl Workbook {
                     for (t_idx, table) in worksheet.tables.iter().enumerate() {
                         let t_id = (sheet_id * 100) + t_idx as u32 + 1; // Unique ID trick
                         let r_id = format!("rId_table_{}", t_idx + 1);
-                        
+
                         sheet_rels.push_str(&format!(
                             r#"<Relationship Id="{}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table{}.xml"/>"#,
                             r_id, t_id
@@ -246,7 +246,7 @@ impl Workbook {
                         t_buf.push_str(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#);
                         t_buf.push('\n');
                         quick_xml::se::to_writer(&mut t_buf, &table_xml).unwrap();
-                        
+
                         tables_list.push((t_buf, format!("table{}.xml", t_id)));
                     }
                     tables_data = Some(tables_list);
@@ -258,7 +258,7 @@ impl Workbook {
                 // Replace them for drawing and tablePart.
                 data = data.replace("<tablePart id=", "<tablePart r:id=");
                 data = data.replace("<drawing id=", "<drawing r:id=");
-                
+
                 // Hyperlink could be `<hyperlink ref="A6" id="rId1"/>` or `<hyperlink id="rId1" ref="A6"/>`
                 data = data.replace(r#" id="rId"#, r#" r:id="rId"#);
 

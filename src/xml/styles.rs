@@ -20,7 +20,7 @@ pub struct StyleSheetXml {
 
     #[serde(rename = "cellStyleXfs", skip_serializing_if = "Option::is_none")]
     pub cell_style_xfs: Option<CellStyleXfsXml>,
-    
+
     #[serde(rename = "cellXfs", skip_serializing_if = "Option::is_none")]
     pub cell_xfs: Option<CellXfsXml>,
 
@@ -230,10 +230,10 @@ pub struct DxfsXml {
 pub struct DxfXml {
     #[serde(rename = "font", skip_serializing_if = "Option::is_none")]
     pub font: Option<FontXml>,
-    
+
     #[serde(rename = "fill", skip_serializing_if = "Option::is_none")]
     pub fill: Option<FillXml>,
-    
+
     #[serde(rename = "border", skip_serializing_if = "Option::is_none")]
     pub border: Option<BorderXml>,
 }

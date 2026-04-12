@@ -1,8 +1,8 @@
 use crate::error::Result;
 use crate::xml::styles::{
     AlignmentXml, BorderPrXml, BorderXml, BordersXml, CellStyleXfsXml, CellStyleXml, CellStylesXml,
-    CellXfsXml, ColorXml, EmptyXml, FillXml, FillsXml, FontXml, FontsXml, NameXml, NumFmtXml,
-    NumFmtsXml, PatternFillXml, SizeXml, StyleSheetXml, XfXml, DxfsXml, DxfXml, TableStylesXml,
+    CellXfsXml, ColorXml, DxfXml, DxfsXml, EmptyXml, FillXml, FillsXml, FontXml, FontsXml, NameXml,
+    NumFmtXml, NumFmtsXml, PatternFillXml, SizeXml, StyleSheetXml, TableStylesXml, XfXml,
 };
 use rustc_hash::FxHashMap;
 
@@ -452,8 +452,8 @@ pub struct DxfStyleBuilder<'a> {
 
 impl<'a> DxfStyleBuilder<'a> {
     pub fn new(manager: &'a mut StyleManager) -> Self {
-        Self { 
-            manager, 
+        Self {
+            manager,
             font: None,
             fill: None,
         }
@@ -475,7 +475,9 @@ impl<'a> DxfStyleBuilder<'a> {
 
     pub fn color(mut self, argb: &str) -> Self {
         let mut font = self.font.unwrap_or_default();
-        font.color = Some(ColorXml { rgb: Some(argb.to_string()) });
+        font.color = Some(ColorXml {
+            rgb: Some(argb.to_string()),
+        });
         self.font = Some(font);
         self
     }
@@ -485,7 +487,9 @@ impl<'a> DxfStyleBuilder<'a> {
         fill.pattern_fill = Some(PatternFillXml {
             pattern_type: "".to_string(), // Keep empty as dxf does not use patternType
             fg_color: None,
-            bg_color: Some(ColorXml { rgb: Some(argb.to_string()) }),
+            bg_color: Some(ColorXml {
+                rgb: Some(argb.to_string()),
+            }),
         });
         self.fill = Some(fill);
         self

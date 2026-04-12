@@ -120,7 +120,12 @@ fn main() {
             .set_style(alert_style);
 
         // 第二阶段特性：创建表格 (Table) 自动带筛选与条纹
-        sheet.add_table("A2:C4", "HardwareTable", "HardwareTable", vec!["Item", "Cost", "In Stock"]);
+        sheet.add_table(
+            "A2:C4",
+            "HardwareTable",
+            "HardwareTable",
+            vec!["Item", "Cost", "In Stock"],
+        );
 
         // 第二阶段特性：富文本 (Rich Text)
         let rich_text = RichText::new()
@@ -139,7 +144,7 @@ fn main() {
         // 第三阶段特性：数据有效性 (Data Validation) 和条件格式 (Conditional Formatting)
         let drop_down_items = vec!["Mechanical Keyboard", "Gaming Mouse", "Monitor Stand"];
         sheet.add_data_validation("A3:A4", drop_down_items);
-        
+
         // 当金额 > 1000 时，高亮显示红色背景与文字
         sheet.add_conditional_formatting("B3:B4", alert_dxf, "greaterThan", "1000");
 

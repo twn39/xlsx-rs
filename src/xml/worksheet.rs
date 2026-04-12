@@ -24,7 +24,11 @@ pub struct WorksheetXml {
     #[serde(rename = "mergeCells", skip_serializing_if = "Option::is_none")]
     pub merge_cells: Option<MergeCellsXml>,
 
-    #[serde(rename = "conditionalFormatting", skip_serializing_if = "Vec::is_empty", default)]
+    #[serde(
+        rename = "conditionalFormatting",
+        skip_serializing_if = "Vec::is_empty",
+        default
+    )]
     pub conditional_formatting: Vec<ConditionalFormattingXml>,
 
     #[serde(rename = "dataValidations", skip_serializing_if = "Option::is_none")]

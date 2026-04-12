@@ -1,9 +1,10 @@
 use crate::api::cell::Cell;
 use crate::error::Result;
 use crate::xml::worksheet::{
-    CellXml, ColXml, ColsXml, DrawingXml, HyperlinkXml, HyperlinksXml, MergeCellXml, MergeCellsXml,
-    PaneXml, RowXml, SheetDataXml, SheetFormatPrXml, SheetViewXml, SheetViewsXml, WorksheetXml,
-    TablePartsXml, TablePartXml, DataValidationsXml, DataValidationXml, ConditionalFormattingXml, CfRuleXml,
+    CellXml, CfRuleXml, ColXml, ColsXml, ConditionalFormattingXml, DataValidationXml,
+    DataValidationsXml, DrawingXml, HyperlinkXml, HyperlinksXml, MergeCellXml, MergeCellsXml,
+    PaneXml, RowXml, SheetDataXml, SheetFormatPrXml, SheetViewXml, SheetViewsXml, TablePartXml,
+    TablePartsXml, WorksheetXml,
 };
 
 use std::collections::BTreeMap;
@@ -70,8 +71,11 @@ impl Worksheet {
         let hyperlinks = BTreeMap::new();
         let images = Vec::new();
         let tables = Vec::new();
-        
-        let data_validations = xml.data_validations.map(|d| d.data_validation).unwrap_or_default();
+
+        let data_validations = xml
+            .data_validations
+            .map(|d| d.data_validation)
+            .unwrap_or_default();
         let conditional_formatting = xml.conditional_formatting;
 
         if let Some(views) = xml.sheet_views {
@@ -248,7 +252,9 @@ impl Worksheet {
             let mut parts = Vec::new();
             for (idx, _) in self.tables.iter().enumerate() {
                 // IDs will be replaced in workbook
-                parts.push(TablePartXml { r_id: format!("rId_table_{}", idx + 1) });
+                parts.push(TablePartXml {
+                    r_id: format!("rId_table_{}", idx + 1),
+                });
             }
             Some(TablePartsXml {
                 count: parts.len(),
@@ -444,7 +450,13 @@ impl<'a> SheetEditor<'a> {
     }
 
     /// Adds a table to the worksheet over the specified range.
-    pub fn add_table(&mut self, ref_range: &str, name: &str, display_name: &str, columns: Vec<&str>) -> &mut Self {
+    pub fn add_table(
+        &mut self,
+        ref_range: &str,
+        name: &str,
+        display_name: &str,
+        columns: Vec<&str>,
+    ) -> &mut Self {
         self.sheet.tables.push(Table {
             name: name.to_string(),
             display_name: display_name.to_string(),
@@ -471,21 +483,35 @@ impl<'a> SheetEditor<'a> {
     }
 
     /// Adds a conditional formatting rule to the specified range.
-    pub fn add_conditional_formatting(&mut self, ref_range: &str, dxf_id: u32, operator: &str, value: &str) -> &mut Self {
-        let priority = self.sheet.conditional_formatting.iter().map(|cf| cf.cf_rules.len()).sum::<usize>() as u32 + 1;
+    pub fn add_conditional_formatting(
+        &mut self,
+        ref_range: &str,
+        dxf_id: u32,
+        operator: &str,
+        value: &str,
+    ) -> &mut Self {
+        let priority = self
+            .sheet
+            .conditional_formatting
+            .iter()
+            .map(|cf| cf.cf_rules.len())
+            .sum::<usize>() as u32
+            + 1;
 
-        self.sheet.conditional_formatting.push(ConditionalFormattingXml {
-            sqref: ref_range.to_string(),
-            cf_rules: vec![CfRuleXml {
-                type_str: "cellIs".to_string(),
-                dxf_id: Some(dxf_id),
-                priority,
-                operator: Some(operator.to_string()),
-                stop_if_true: Some(1),
-                text: None,
-                formula: vec![value.to_string()],
-            }],
-        });
+        self.sheet
+            .conditional_formatting
+            .push(ConditionalFormattingXml {
+                sqref: ref_range.to_string(),
+                cf_rules: vec![CfRuleXml {
+                    type_str: "cellIs".to_string(),
+                    dxf_id: Some(dxf_id),
+                    priority,
+                    operator: Some(operator.to_string()),
+                    stop_if_true: Some(1),
+                    text: None,
+                    formula: vec![value.to_string()],
+                }],
+            });
         self
     }
 }
