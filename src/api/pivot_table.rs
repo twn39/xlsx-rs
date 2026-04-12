@@ -107,12 +107,12 @@ impl PivotTableOptions {
         let mut xml = String::new();
         xml.push_str(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#);
         xml.push('\n');
-        xml.push_str(r#"<pivotCacheDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1" invalid="1" refreshOnLoad="1" recordCount="0">"#);
+        xml.push_str(r#"<pivotCacheDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1" refreshOnLoad="1" createdVersion="3" refreshedVersion="3" minRefreshableVersion="3" recordCount="0">"#);
         xml.push_str(&format!(r#"<cacheSource type="worksheet"><worksheetSource ref="{}" sheet="{}"/></cacheSource>"#, source_ref, source_sheet));
         
         xml.push_str(&format!(r#"<cacheFields count="{}">"#, headers.len()));
         for header in headers {
-            xml.push_str(&format!(r#"<cacheField name="{}" numFmtId="0"><sharedItems containsBlank="1" count="0"><m/></sharedItems></cacheField>"#, header));
+            xml.push_str(&format!(r#"<cacheField name="{}" numFmtId="0"><sharedItems count="0"/></cacheField>"#, header));
         }
         xml.push_str(r#"</cacheFields></pivotCacheDefinition>"#);
         xml.into_bytes()
@@ -122,7 +122,7 @@ impl PivotTableOptions {
         let mut xml = String::new();
         xml.push_str(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#);
         xml.push('\n');
-        xml.push_str(&format!(r#"<pivotTableDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" name="{}" cacheId="{}" applyNumberFormats="0" applyBorderFormats="0" applyFontFormats="0" applyPatternFormats="0" applyAlignmentFormats="0" applyWidthHeightFormats="1" dataCaption="Values" showMissing="0" useAutoFormatting="1">"#, self.name, cache_id));
+        xml.push_str(&format!(r#"<pivotTableDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" name="{}" cacheId="{}" applyNumberFormats="0" applyBorderFormats="0" applyFontFormats="0" applyPatternFormats="0" applyAlignmentFormats="0" applyWidthHeightFormats="1" dataCaption="Values" showMissing="0" updatedVersion="3" minRefreshableVersion="3" useAutoFormatting="1">"#, self.name, cache_id));
         xml.push_str(&format!(r#"<location ref="{}" firstHeaderRow="1" firstDataRow="1" firstDataCol="1"/>"#, self.get_table_ref()));
         
         // Pivot Fields
@@ -142,9 +142,13 @@ impl PivotTableOptions {
             }
             
             if show_all {
-                xml.push_str(r#"<pivotField showAll="0"/>"#);
+                            if self.data_fields.iter().any(|d| d.name == *header) {
+                xml.push_str(r#"<pivotField dataField="1" showAll="0"/>"#);
             } else {
-                xml.push_str(&format!(r#"<pivotField{} compact="0" outline="0" showAll="0" defaultSubtotal="1"><items count="1"><item t="default"/></items></pivotField>"#, axis));
+                xml.push_str(r#"<pivotField showAll="0"/>"#);
+            }
+            } else {
+                xml.push_str(&format!(r#"<pivotField{} compact="0" outline="0" showAll="0"><items count="1"><item t="default"/></items></pivotField>"#, axis));
             }
         }
         xml.push_str(r#"</pivotFields>"#);
@@ -159,7 +163,7 @@ impl PivotTableOptions {
             }
             xml.push_str(r#"</rowFields>"#);
             
-            xml.push_str(r#"<rowItems count="1"><i><x/></i></rowItems>"#);
+            xml.push_str(r#"<rowItems count="2"><i><x/></i><i t="grand"><x/></i></rowItems>"#);
         }
 
         // Col Fields
@@ -171,7 +175,7 @@ impl PivotTableOptions {
                 }
             }
             xml.push_str(r#"</colFields>"#);
-            xml.push_str(r#"<colItems count="1"><i/></colItems>"#);
+            xml.push_str(r#"<colItems count="2"><i><x/></i><i t="grand"><x/></i></colItems>"#);
         }
         
         // Page Fields (Filters)
@@ -190,7 +194,7 @@ impl PivotTableOptions {
             xml.push_str(&format!(r#"<dataFields count="{}">"#, self.data_fields.len()));
             for data in &self.data_fields {
                 if let Some(idx) = headers.iter().position(|h| h == &data.name) {
-                    xml.push_str(&format!(r#"<dataField name="{}" fld="{}" subtotal="{}" numFmtId="{}"/>"#, data.title, idx, data.subtotal.as_str(), data.num_fmt_id));
+                    xml.push_str(&format!(r#"<dataField name="{}" fld="{}" baseField="0" baseItem="0"/>"#, data.title, idx));
                 }
             }
             xml.push_str(r#"</dataFields>"#);
