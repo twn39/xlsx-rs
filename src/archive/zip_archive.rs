@@ -10,6 +10,12 @@ pub struct ZipArchiveManager {
     pub files: HashMap<String, Vec<u8>>,
 }
 
+impl Default for ZipArchiveManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ZipArchiveManager {
     pub fn new() -> Self {
         Self {

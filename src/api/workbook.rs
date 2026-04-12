@@ -18,6 +18,12 @@ pub struct Workbook {
     pub media: Vec<(String, Vec<u8>)>, // (name, bytes), e.g. ("image1.png", [..])
 }
 
+impl Default for Workbook {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Workbook {
     pub fn new() -> Self {
         let mut worksheets = HashMap::new();
@@ -47,7 +53,7 @@ impl Workbook {
 
         // Parallel deserialization of worksheets: CPU heavy!
         // `archive.files` is owned by `archive`, but we can iterate data and parse safely in parallel.
-        let mut parsed_worksheets: Result<Vec<(String, Worksheet)>> = sheet_metadata
+        let parsed_worksheets: Result<Vec<(String, Worksheet)>> = sheet_metadata
             .into_par_iter()
             .map(|sheet| {
                 let path = format!("xl/worksheets/sheet{}.xml", sheet.sheet_id);
@@ -502,7 +508,7 @@ impl Workbook {
         }
 
         // Write media files to zip
-        for (idx, (name, bytes)) in self.media.iter().enumerate() {
+        for (name, bytes) in self.media.iter() {
             let path = format!("xl/media/{}", name);
             self.archive.write_file(&path, bytes.clone());
 

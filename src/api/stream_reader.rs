@@ -102,12 +102,11 @@ impl<'a, R: Read + Seek> Iterator for SheetRowIter<'a, R> {
                     if name.as_ref() == b"row" {
                         let mut r_idx = 0;
                         for attr in e.attributes() {
-                            if let Ok(a) = attr {
-                                if a.key.as_ref() == b"r" {
+                            if let Ok(a) = attr
+                                && a.key.as_ref() == b"r" {
                                     let r_str = String::from_utf8_lossy(&a.value);
                                     r_idx = r_str.parse().unwrap_or(0);
                                 }
-                            }
                         }
                         current_row = Some(StreamRow {
                             row: r_idx,
@@ -118,19 +117,17 @@ impl<'a, R: Read + Seek> Iterator for SheetRowIter<'a, R> {
                         let mut r_coord = String::new();
                         let mut t_type = None;
                         let mut s_id = None;
-                        for attr in e.attributes() {
-                            if let Ok(a) = attr {
-                                match a.key.as_ref() {
-                                    b"r" => {
-                                        r_coord = String::from_utf8_lossy(&a.value).into_owned()
-                                    }
-                                    b"t" => {
-                                        t_type =
-                                            Some(String::from_utf8_lossy(&a.value).into_owned())
-                                    }
-                                    b"s" => s_id = String::from_utf8_lossy(&a.value).parse().ok(),
-                                    _ => {}
+                        for a in e.attributes().flatten() {
+                            match a.key.as_ref() {
+                                b"r" => {
+                                    r_coord = String::from_utf8_lossy(&a.value).into_owned()
                                 }
+                                b"t" => {
+                                    t_type =
+                                        Some(String::from_utf8_lossy(&a.value).into_owned())
+                                }
+                                b"s" => s_id = String::from_utf8_lossy(&a.value).parse().ok(),
+                                _ => {}
                             }
                         }
                         if let Ok((col, _)) = coordinate_to_index(&r_coord) {
@@ -143,25 +140,22 @@ impl<'a, R: Read + Seek> Iterator for SheetRowIter<'a, R> {
                             f: None,
                             v: None,
                         });
-                    } else if name.as_ref() == b"f" && in_c {
-                        if let Ok(Event::Text(f_e)) = self.reader.read_event_into(&mut self.buf) {
-                            if let Some(c) = &mut current_cell {
+                    } else if name.as_ref() == b"f" && in_c
+                        && let Ok(Event::Text(f_e)) = self.reader.read_event_into(&mut self.buf)
+                            && let Some(c) = &mut current_cell {
                                 c.f = Some(String::from_utf8_lossy(f_e.as_ref()).into_owned());
                             }
-                        }
-                    }
                 }
                 Ok(Event::Empty(ref e)) => {
                     let name = e.name();
                     if name.as_ref() == b"row" {
                         let mut r_idx = 0;
                         for attr in e.attributes() {
-                            if let Ok(a) = attr {
-                                if a.key.as_ref() == b"r" {
+                            if let Ok(a) = attr
+                                && a.key.as_ref() == b"r" {
                                     let r_str = String::from_utf8_lossy(&a.value);
                                     r_idx = r_str.parse().unwrap_or(0);
                                 }
-                            }
                         }
                         return Some(Ok(StreamRow {
                             row: r_idx,
@@ -172,23 +166,21 @@ impl<'a, R: Read + Seek> Iterator for SheetRowIter<'a, R> {
                         let mut r_coord = String::new();
                         let mut t_type = None;
                         let mut s_id = None;
-                        for attr in e.attributes() {
-                            if let Ok(a) = attr {
-                                match a.key.as_ref() {
-                                    b"r" => {
-                                        r_coord = String::from_utf8_lossy(&a.value).into_owned()
-                                    }
-                                    b"t" => {
-                                        t_type =
-                                            Some(String::from_utf8_lossy(&a.value).into_owned())
-                                    }
-                                    b"s" => s_id = String::from_utf8_lossy(&a.value).parse().ok(),
-                                    _ => {}
+                        for a in e.attributes().flatten() {
+                            match a.key.as_ref() {
+                                b"r" => {
+                                    r_coord = String::from_utf8_lossy(&a.value).into_owned()
                                 }
+                                b"t" => {
+                                    t_type =
+                                        Some(String::from_utf8_lossy(&a.value).into_owned())
+                                }
+                                b"s" => s_id = String::from_utf8_lossy(&a.value).parse().ok(),
+                                _ => {}
                             }
                         }
-                        if let Ok((col, _)) = coordinate_to_index(&r_coord) {
-                            if let Some(row) = current_row.as_mut() {
+                        if let Ok((col, _)) = coordinate_to_index(&r_coord)
+                            && let Some(row) = current_row.as_mut() {
                                 let c_xml = crate::xml::worksheet::CellXml {
                                     r: r_coord,
                                     t: t_type,
@@ -198,15 +190,13 @@ impl<'a, R: Read + Seek> Iterator for SheetRowIter<'a, R> {
                                 };
                                 row.cells.insert(col, Cell::from_xml(&c_xml));
                             }
-                        }
                     }
                 }
                 Ok(Event::Text(e)) => {
-                    if in_c {
-                        if let Some(c) = &mut current_cell {
+                    if in_c
+                        && let Some(c) = &mut current_cell {
                             c.v = Some(String::from_utf8_lossy(e.as_ref()).into_owned());
                         }
-                    }
                 }
                 Ok(Event::End(ref e)) => {
                     let name = e.name();

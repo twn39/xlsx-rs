@@ -60,6 +60,12 @@ pub struct Worksheet {
     pub header_footer: Option<crate::xml::worksheet::HeaderFooterXml>,
 }
 
+impl Default for Worksheet {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Worksheet {
     pub fn new() -> Self {
         Self {
@@ -98,11 +104,11 @@ impl Worksheet {
             .unwrap_or_default();
         let conditional_formatting = xml.conditional_formatting;
 
-        if let Some(views) = xml.sheet_views {
-            if let Some(view) = views.sheet_views.first() {
-                if let Some(pane) = &view.pane {
-                    if pane.state.as_deref() == Some("frozen")
-                        || pane.state.as_deref() == Some("frozenSplit")
+        if let Some(views) = xml.sheet_views
+            && let Some(view) = views.sheet_views.first()
+                && let Some(pane) = &view.pane
+                    && (pane.state.as_deref() == Some("frozen")
+                        || pane.state.as_deref() == Some("frozenSplit"))
                     {
                         freeze_panes = Some((
                             pane.y_split.unwrap_or(0),
@@ -110,9 +116,6 @@ impl Worksheet {
                             pane.top_left_cell.clone().unwrap_or_default(),
                         ));
                     }
-                }
-            }
-        }
 
         if let Some(cols) = xml.cols {
             for col in cols.cols {
@@ -436,8 +439,6 @@ impl<'a> SheetEditor<'a> {
         self.sheet.merge_cells.push(range.to_string());
         self
     }
-
-    /// Freezes panes at the given row and col. E.g. (1, 0) freezes the first row.
 
     /// Configures the page margins for printing
     /// Configures the page margins for printing

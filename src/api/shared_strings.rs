@@ -9,6 +9,12 @@ pub struct SharedStrings {
     map: FxHashMap<StringItemXml, usize>,
 }
 
+impl Default for SharedStrings {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SharedStrings {
     pub fn new() -> Self {
         Self {

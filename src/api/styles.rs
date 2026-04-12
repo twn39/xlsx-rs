@@ -20,6 +20,12 @@ pub struct StyleManager {
     dxfs_map: FxHashMap<DxfXml, u32>,
 }
 
+impl Default for StyleManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl StyleManager {
     pub fn new() -> Self {
         let mut manager = Self {
