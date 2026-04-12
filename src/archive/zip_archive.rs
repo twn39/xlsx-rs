@@ -51,7 +51,8 @@ impl ZipArchiveManager {
     pub fn write_to<W: Write + std::io::Seek>(&mut self, writer: W) -> Result<()> {
         let mut zip = zip::ZipWriter::new(writer);
         let options = zip::write::SimpleFileOptions::default()
-            .compression_method(zip::CompressionMethod::Deflated);
+            .compression_method(zip::CompressionMethod::Deflated)
+            .compression_level(Some(1));
 
         for (path, data) in &self.files {
             zip.start_file(path, options)?;

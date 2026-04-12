@@ -35,7 +35,7 @@ impl<W: Write + Seek> WorkbookStreamWriter<W> {
 
         let path = format!("xl/worksheets/sheet{}.xml", sheet_id);
         let options =
-            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated).compression_level(Some(1));
         self.zip.start_file(path, options)?;
 
         self.zip
@@ -102,7 +102,7 @@ impl<W: Write + Seek> WorkbookStreamWriter<W> {
 
         let mut next_rid = last_sheet_id + 1;
         let options =
-            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated).compression_level(Some(1));
 
         // Add shared strings
         if !self.shared_strings.strings.is_empty() {
@@ -451,7 +451,8 @@ impl<'a, W: Write + Seek> SheetStreamWriter<'a, W> {
         if !rel_manager.is_empty() {
             let rels_path = format!("xl/worksheets/_rels/sheet{}.xml.rels", self.sheet_id);
             let options = zip::write::SimpleFileOptions::default()
-                .compression_method(zip::CompressionMethod::Deflated);
+                .compression_method(zip::CompressionMethod::Deflated)
+                .compression_level(Some(1));
             self.parent.zip.start_file(rels_path, options)?;
             self.parent
                 .zip
