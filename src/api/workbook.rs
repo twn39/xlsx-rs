@@ -165,13 +165,13 @@ impl Workbook {
         // Parallelize Worksheet serialization (CPU heavy task)
         // Convert to a flat collection for par_iter mapping
         let sheets_ref: Vec<(&String, &Worksheet)> = self.worksheets.iter().collect();
-        let mut sheet_results: Vec<(
+        let sheet_results: Vec<(
             String,
             u32,
             String,
             Vec<u8>,
             Option<String>,
-            Option<(String, String)>,
+            Option<(String, String, String)>,
             Option<Vec<(String, String)>>, // tables: Vec<(table_xml, table_rel_id)>
         )> = sheets_ref
             .into_par_iter()
@@ -207,7 +207,8 @@ impl Workbook {
                     let mut tables_list = Vec::new();
                     for (t_idx, table) in worksheet.tables.iter().enumerate() {
                         let t_id = (sheet_id * 100) + t_idx as u32 + 1; // Unique ID trick
-                        let r_id = format!("rId_table_{}", t_idx + 1);
+                        let r_id = format!("rId{}", rel_id);
+                        rel_id += 1;
 
                         sheet_rels.push_str(&format!(
                             r#"<Relationship Id="{}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table{}.xml"/>"#,
@@ -247,6 +248,10 @@ impl Workbook {
                         t_buf.push('\n');
                         quick_xml::se::to_writer(&mut t_buf, &table_xml).unwrap();
 
+                        // replace tablePart inside worksheet XML with the assigned auto r_id
+                        data = data.replace(&format!(r#"<tablePart id="rId_table_{}""#, t_idx + 1), &format!(r#"<tablePart r:id="{}""#, r_id));
+                        data = data.replace(&format!(r#"<tablePart r:id="rId_table_{}""#, t_idx + 1), &format!(r#"<tablePart r:id="{}""#, r_id));
+
                         tables_list.push((t_buf, format!("table{}.xml", t_id)));
                     }
                     tables_data = Some(tables_list);
@@ -264,9 +269,11 @@ impl Workbook {
 
                 // Handle drawings mapping
                 let drawing_data = if !worksheet.images.is_empty() {
+                    let assigned_r_id = rel_id;
+                    rel_id += 1;
                     sheet_rels.push_str(&format!(
-                        r#"<Relationship Id="rId_drawing" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing{}.xml"/>"#,
-                        sheet_id
+                        r#"<Relationship Id="rId{}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing{}.xml"/>"#,
+                        assigned_r_id, sheet_id
                     ));
                     has_rels = true;
 
@@ -278,13 +285,13 @@ impl Workbook {
                     drawing_rels.push_str(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#);
 
                     for (img_idx, img) in worksheet.images.iter().enumerate() {
-                        let d_r_id = img_idx + 1;
+                        let inner_r_id = img_idx + 1;
                         let media_name = format!("image{}.png", img.media_index + 1); // Default extensions
 
                         // We map drawing relations to media
                         drawing_rels.push_str(&format!(
                             r#"<Relationship Id="rId{}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/{}"/>"#,
-                            d_r_id, media_name
+                            inner_r_id, media_name
                         ));
 
                         // Add simple TwoCellAnchor
@@ -305,8 +312,8 @@ impl Workbook {
                             pic: crate::xml::drawings::PicXml {
                                 nv_pic_pr: crate::xml::drawings::NvPicPrXml {
                                     c_nv_pr: crate::xml::drawings::CNvPrXml {
-                                        id: d_r_id as u32,
-                                        name: format!("Picture {}", d_r_id),
+                                        id: inner_r_id as u32 + 1,
+                                        name: format!("Picture {}", inner_r_id),
                                         descr: None,
                                         ext_lst: Some(crate::xml::drawings::ExtLstXml {
                                             ext: crate::xml::drawings::ExtXml {
@@ -325,7 +332,7 @@ impl Workbook {
                                 blip_fill: crate::xml::drawings::BlipFillXml {
                                     blip: crate::xml::drawings::BlipXml {
                                         xmlns_r: "http://schemas.openxmlformats.org/officeDocument/2006/relationships".to_string(),
-                                        embed: format!("rId{}", d_r_id),
+                                        embed: format!("rId{}", inner_r_id),
                                     },
                                     stretch: crate::xml::drawings::StretchXml {
                                         fill_rect: crate::xml::drawings::FillRectXml {},
@@ -354,14 +361,19 @@ impl Workbook {
                     inner_buf = inner_buf.replace("<xdr:wsDr>", r#"<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">"#);
                     d_buf.push_str(&inner_buf);
 
-                    Some((d_buf, drawing_rels))
-                } else {
-                    // Update XML placeholder to remove the tag if there are no images
-                    data = data.replace(r#"<drawing r:id="rId_drawing"/>"#, "");
+                    Some((d_buf, drawing_rels, format!("rId{}", assigned_r_id)))
+                    } else {
                     None
-                };
+                    };
 
-                sheet_rels.push_str("</Relationships>");
+                    if let Some((_, _, ref d_r_id)) = drawing_data {
+                    data = data.replace(r#"r:id="rId_drawing""#, &format!(r#"r:id="{}""#, d_r_id));
+                    } else {
+                    data = data.replace(r#"<drawing r:id="rId_drawing"/>"#, "");
+                    data = data.replace(r#"<drawing id="rId_drawing"/>"#, "");
+                    }
+
+                    sheet_rels.push_str("</Relationships>");
 
                 let rels_xml = if has_rels { Some(sheet_rels) } else { None };
 
@@ -387,7 +399,7 @@ impl Workbook {
                 );
             }
 
-            if let Some((draw_xml, draw_rels)) = drawing_data {
+            if let Some((draw_xml, draw_rels, _)) = drawing_data {
                 self.archive.write_file(
                     &format!("xl/drawings/drawing{}.xml", sheet_id),
                     draw_xml.into_bytes(),

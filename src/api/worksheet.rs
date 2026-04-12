@@ -1,10 +1,10 @@
 use crate::api::cell::Cell;
 use crate::error::Result;
 use crate::xml::worksheet::{
-    CellXml, CfRuleXml, ColXml, ColsXml, ConditionalFormattingXml, DataValidationXml,
-    DataValidationsXml, DrawingXml, HyperlinkXml, HyperlinksXml, MergeCellXml, MergeCellsXml,
-    PaneXml, RowXml, SheetDataXml, SheetFormatPrXml, SheetViewXml, SheetViewsXml, TablePartXml,
-    TablePartsXml, WorksheetXml,
+    CfRuleXml, ColXml, ColsXml, ConditionalFormattingXml, DataValidationXml, DataValidationsXml,
+    DrawingXml, HyperlinkXml, HyperlinksXml, MergeCellXml, MergeCellsXml, PaneXml, RowXml,
+    SheetDataXml, SheetFormatPrXml, SheetViewXml, SheetViewsXml, TablePartXml, TablePartsXml,
+    WorksheetXml,
 };
 
 use std::collections::BTreeMap;
