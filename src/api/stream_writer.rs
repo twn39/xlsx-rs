@@ -141,6 +141,7 @@ impl<W: Write + Seek> WorkbookStreamWriter<W> {
             xmlns_r: "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
                 .to_string(),
             sheets: crate::xml::workbook::SheetsXml { sheets: sheets_xml },
+            pivot_caches: None,
         };
         let mut wb_buf = String::new();
         wb_buf.push_str(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#);

@@ -11,7 +11,25 @@ pub struct WorkbookXml {
 
     #[serde(rename = "sheets", default)]
     pub sheets: SheetsXml,
+
+    #[serde(rename = "pivotCaches", skip_serializing_if = "Option::is_none")]
+    pub pivot_caches: Option<PivotCachesXml>,
 }
+
+#[derive(Debug, Serialize, Deserialize, Default)]
+pub struct PivotCachesXml {
+    #[serde(rename = "pivotCache", default)]
+    pub pivot_caches: Vec<PivotCacheXml>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default)]
+pub struct PivotCacheXml {
+    #[serde(rename = "@cacheId")]
+    pub cache_id: u32,
+    #[serde(rename = "@r:id")]
+    pub r_id: String,
+}
+
 
 fn default_xmlns() -> String {
     "http://schemas.openxmlformats.org/spreadsheetml/2006/main".to_string()

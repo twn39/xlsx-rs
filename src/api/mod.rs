@@ -8,3 +8,4 @@ pub mod stream_writer;
 pub mod styles;
 pub mod workbook;
 pub mod worksheet;
+pub mod pivot_table;

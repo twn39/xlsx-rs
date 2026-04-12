@@ -57,7 +57,27 @@ pub struct WorksheetXml {
 
     #[serde(rename = "tableParts", skip_serializing_if = "Option::is_none")]
     pub table_parts: Option<TablePartsXml>,
+
+    #[serde(rename = "pivotTables", skip_serializing_if = "Option::is_none")]
+    pub pivot_tables: Option<PivotTablesXml>,
 }
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct PivotTablesXml {
+    #[serde(rename = "pivotTable", default)]
+    pub pivot_tables: Vec<PivotTableRefXml>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct PivotTableRefXml {
+    #[serde(rename = "@cacheId")]
+    pub cache_id: u32,
+    #[serde(rename = "@name")]
+    pub name: String,
+    #[serde(rename = "@r:id")]
+    pub r_id: String,
+}
+
 
 fn default_xmlns() -> String {
     "http://schemas.openxmlformats.org/spreadsheetml/2006/main".to_string()

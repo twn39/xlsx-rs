@@ -16,6 +16,7 @@ pub struct Workbook {
     pub shared_strings: SharedStrings,
     pub styles: StyleManager,
     pub media: Vec<(String, Vec<u8>)>, // (name, bytes), e.g. ("image1.png", [..])
+    pub pivot_tables: Vec<crate::api::pivot_table::PivotTableOptions>,
 }
 
 impl Default for Workbook {
@@ -25,6 +26,10 @@ impl Default for Workbook {
 }
 
 impl Workbook {
+    pub fn add_pivot_table(&mut self, options: crate::api::pivot_table::PivotTableOptions) {
+        self.pivot_tables.push(options);
+    }
+
     pub fn new() -> Self {
         let mut worksheets = HashMap::new();
         worksheets.insert("Sheet1".to_string(), Worksheet::new());
@@ -35,6 +40,7 @@ impl Workbook {
             shared_strings: SharedStrings::new(),
             styles: StyleManager::new(),
             media: Vec::new(),
+            pivot_tables: Vec::new(),
         }
     }
 
@@ -97,6 +103,7 @@ impl Workbook {
             shared_strings,
             styles,
             media,
+            pivot_tables: Vec::new(),
         })
     }
 
@@ -160,6 +167,58 @@ impl Workbook {
         defaults_xml.push_str(r#"<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>"#);
         defaults_xml.push_str(r#"<Default Extension="xml" ContentType="application/xml"/>"#);
 
+        let mut pivot_caches_xml = String::new();
+        let mut sheet_pivot_tables: std::collections::HashMap<String, Vec<(u32, u32)>> = std::collections::HashMap::new(); // sheet_name -> [(pt_id, pc_id)]
+        let mut pt_overrides = String::new();
+
+        let mut pt_data_list = Vec::new();
+        for (idx, pt_opt) in self.pivot_tables.iter().enumerate() {
+            let pt_id = (idx + 1) as u32;
+            let pc_id = pt_id; // 1:1 mapping for simplicity
+
+            let (source_sheet, start_coord, _) = pt_opt.split_source_range();
+            let mut headers = Vec::new();
+            
+            if let Ok((start_col, start_row)) = crate::utils::coordinate::coordinate_to_index(&start_coord) {
+                let mut col_idx = start_col;
+                while let Some(mut header) = self.get_cell_value(&source_sheet, &crate::utils::coordinate::index_to_coordinate(col_idx, start_row)) {
+                    if header.is_empty() {
+                        header = format!("Column{}", col_idx);
+                    }
+                    headers.push(header);
+                    col_idx += 1;
+                }
+            }
+            
+            let (source_sheet, start_coord, end_coord) = pt_opt.split_source_range();
+            let pc_xml = pt_opt.generate_pivot_cache_definition(pc_id, &source_sheet, &format!("{}:{}", start_coord, end_coord), &headers);
+            let pt_xml = pt_opt.generate_pivot_table(pt_id, pc_id, &headers);
+            
+            pt_data_list.push((pt_id, pc_id, pc_xml, pt_xml));
+
+            sheet_pivot_tables.entry(pt_opt.target_sheet.clone()).or_default().push((pt_id, pc_id));
+
+            pivot_caches_xml.push_str(&format!(
+                r#"<pivotCache cacheId="{}" r:id="rId_pc_{}"/>"#,
+                pc_id, pc_id
+            ));
+
+            workbook_rels.push_str(&format!(
+                r#"<Relationship Id="rId_pc_{}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition" Target="pivotCache/pivotCacheDefinition{}.xml"/>"#,
+                pc_id, pc_id
+            ));
+
+            pt_overrides.push_str(&format!(
+                r#"<Override PartName="/xl/pivotTables/pivotTable{}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml"/>"#,
+                pt_id
+            ));
+            pt_overrides.push_str(&format!(
+                r#"<Override PartName="/xl/pivotCache/pivotCacheDefinition{}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml"/>"#,
+                pc_id
+            ));
+        }
+
+
         let mut overrides_xml = String::new();
         overrides_xml.push_str(r#"<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>"#);
         overrides_xml.push_str(r#"<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>"#);
@@ -197,6 +256,26 @@ impl Workbook {
 
                 let mut rel_id = 1;
                 let mut has_rels = false;
+
+                if let Some(pts) = sheet_pivot_tables.get(name) {
+                    let mut pt_xml = String::new();
+                    pt_xml.push_str("<pivotTables>");
+                    for (pt_id, pc_id) in pts {
+                        sheet_rels.push_str(&format!(
+                            r#"<Relationship Id="rId_pt_{}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotTable" Target="../pivotTables/pivotTable{}.xml"/>"#,
+                            pt_id, pt_id
+                        ));
+                        has_rels = true;
+                        
+                        pt_xml.push_str(&format!(
+                            r#"<pivotTable cacheId="{}" name="PivotTable{}" r:id="rId_pt_{}"/>"#,
+                            pc_id, pt_id, pt_id
+                        ));
+                    }
+                    pt_xml.push_str("</pivotTables>");
+                    
+                    data = data.replace("</worksheet>", &format!("{}</worksheet>", pt_xml));
+                }
 
                 for (_coord, url) in worksheet.hyperlinks.iter() {
                     sheet_rels.push_str(&format!(
@@ -550,6 +629,7 @@ impl Workbook {
             r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">"#,
         );
         content_types.push_str(&defaults_xml);
+        content_types.push_str(&pt_overrides);
         content_types.push_str(&overrides_xml);
         content_types.push_str("</Types>");
 
@@ -558,12 +638,34 @@ impl Workbook {
         self.archive
             .write_file("[Content_Types].xml", content_types.into_bytes());
 
+        // Save PivotTables
+        let mut pivot_caches = Vec::new();
+        for (pt_id, pc_id, pc_xml, pt_xml) in pt_data_list {
+            self.archive.write_file(&format!("xl/pivotCache/pivotCacheDefinition{}.xml", pc_id), pc_xml);
+            self.archive.write_file(&format!("xl/pivotTables/pivotTable{}.xml", pt_id), pt_xml);
+            
+            let mut pt_rels = String::new();
+            pt_rels.push_str(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+"#);
+            pt_rels.push_str(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#);
+            pt_rels.push_str(&format!(r#"<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition" Target="../pivotCache/pivotCacheDefinition{}.xml"/>"#, pc_id));
+            pt_rels.push_str("</Relationships>");
+            
+            self.archive.write_file(&format!("xl/pivotTables/_rels/pivotTable{}.xml.rels", pt_id), pt_rels.into_bytes());
+
+            pivot_caches.push(crate::xml::workbook::PivotCacheXml {
+                cache_id: pc_id,
+                r_id: format!("rId_pc_{}", pc_id),
+            });
+        }
+
         // write workbook.xml
         let wb_xml = WorkbookXml {
             xmlns: "http://schemas.openxmlformats.org/spreadsheetml/2006/main".to_string(),
             xmlns_r: "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
                 .to_string(),
             sheets: crate::xml::workbook::SheetsXml { sheets: sheets_xml },
+            pivot_caches: if pivot_caches.is_empty() { None } else { Some(crate::xml::workbook::PivotCachesXml { pivot_caches }) },
         };
         let mut wb_buf = String::new();
         wb_buf.push_str(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#);

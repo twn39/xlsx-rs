@@ -322,6 +322,7 @@ impl Worksheet {
             drawing,
             legacy_drawing: None,
             table_parts,
+            pivot_tables: None,
         };
 
         let mut buf = String::new();
