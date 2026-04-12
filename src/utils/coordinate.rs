@@ -53,3 +53,21 @@ pub fn index_to_coordinate(mut col: u32, mut row: u32) -> String {
     // Safety: we only populated this with ASCII characters ('0'..='9' and 'A'..='Z')
     unsafe { std::str::from_utf8_unchecked(&buffer[idx..]).to_string() }
 }
+
+/// A trait to allow API methods to accept either string coordinates like "A1" or (col, row) tuples.
+pub trait Coordinate {
+    /// Converts the coordinate into a 1-based (col, row) tuple.
+    fn into_tuple(self) -> Result<(u32, u32)>;
+}
+
+impl Coordinate for &str {
+    fn into_tuple(self) -> Result<(u32, u32)> {
+        coordinate_to_index(self)
+    }
+}
+
+impl Coordinate for (u32, u32) {
+    fn into_tuple(self) -> Result<(u32, u32)> {
+        Ok(self)
+    }
+}

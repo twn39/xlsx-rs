@@ -43,6 +43,10 @@ pub struct Worksheet {
     pub tables: Vec<Table>,
     pub data_validations: Vec<DataValidationXml>,
     pub conditional_formatting: Vec<ConditionalFormattingXml>,
+    pub print_options: Option<crate::xml::worksheet::PrintOptionsXml>,
+    pub page_margins: Option<crate::xml::worksheet::PageMarginsXml>,
+    pub page_setup: Option<crate::xml::worksheet::PageSetupXml>,
+    pub header_footer: Option<crate::xml::worksheet::HeaderFooterXml>,
 }
 
 impl Worksheet {
@@ -58,6 +62,10 @@ impl Worksheet {
             tables: Vec::new(),
             data_validations: Vec::new(),
             conditional_formatting: Vec::new(),
+            print_options: None,
+            page_margins: None,
+            page_setup: None,
+            header_footer: None,
         }
     }
 
@@ -134,6 +142,10 @@ impl Worksheet {
             tables,
             data_validations,
             conditional_formatting,
+            print_options: xml.print_options,
+            page_margins: xml.page_margins,
+            page_setup: xml.page_setup,
+            header_footer: xml.header_footer,
         })
     }
 
@@ -285,6 +297,10 @@ impl Worksheet {
             sheet_data: SheetDataXml { rows },
             merge_cells,
             conditional_formatting: self.conditional_formatting.clone(),
+            print_options: self.print_options.clone(),
+            page_margins: self.page_margins.clone(),
+            page_setup: self.page_setup.clone(),
+            header_footer: self.header_footer.clone(),
             data_validations,
             hyperlinks,
             drawing,
@@ -409,6 +425,46 @@ impl<'a> SheetEditor<'a> {
     }
 
     /// Freezes panes at the given row and col. E.g. (1, 0) freezes the first row.
+    
+    /// Configures the page margins for printing
+    /// Configures the page margins for printing
+    pub fn set_page_margins(&mut self, left: f64, right: f64, top: f64, bottom: f64, header: f64, footer: f64) -> &mut Self {
+        self.sheet.page_margins = Some(crate::xml::worksheet::PageMarginsXml {
+            left, right, top, bottom, header, footer
+        });
+        self
+    }
+
+    /// Configures the page setup (orientation, paper size, scale)
+    pub fn set_page_setup(&mut self, orientation: &str, paper_size: Option<u32>, scale: Option<u32>) -> &mut Self {
+        let mut setup = self.sheet.page_setup.clone().unwrap_or_default();
+        setup.orientation = Some(orientation.to_string());
+        if paper_size.is_some() { setup.paper_size = paper_size; }
+        if scale.is_some() { setup.scale = scale; }
+        self.sheet.page_setup = Some(setup);
+        self
+    }
+
+    /// Configures print options like grid lines and headings
+    pub fn set_print_options(&mut self, grid_lines: bool, headings: bool, horizontal_centered: bool, vertical_centered: bool) -> &mut Self {
+        self.sheet.print_options = Some(crate::xml::worksheet::PrintOptionsXml {
+            grid_lines: if grid_lines { Some(1) } else { Some(0) },
+            headings: if headings { Some(1) } else { Some(0) },
+            horizontal_centered: if horizontal_centered { Some(1) } else { Some(0) },
+            vertical_centered: if vertical_centered { Some(1) } else { Some(0) },
+        });
+        self
+    }
+
+    /// Configures the header and footer text
+    pub fn set_header_footer(&mut self, odd_header: &str, odd_footer: &str) -> &mut Self {
+        let mut hf = self.sheet.header_footer.clone().unwrap_or_default();
+        hf.odd_header = Some(odd_header.to_string());
+        hf.odd_footer = Some(odd_footer.to_string());
+        self.sheet.header_footer = Some(hf);
+        self
+    }
+
     pub fn freeze_panes(&mut self, row_split: u32, col_split: u32) -> &mut Self {
         let top_left = crate::utils::coordinate::index_to_coordinate(col_split + 1, row_split + 1);
         self.sheet.freeze_panes = Some((row_split, col_split, top_left));

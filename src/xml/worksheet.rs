@@ -37,6 +37,18 @@ pub struct WorksheetXml {
     #[serde(rename = "hyperlinks", skip_serializing_if = "Option::is_none")]
     pub hyperlinks: Option<HyperlinksXml>,
 
+    #[serde(rename = "printOptions", skip_serializing_if = "Option::is_none")]
+    pub print_options: Option<PrintOptionsXml>,
+
+    #[serde(rename = "pageMargins", skip_serializing_if = "Option::is_none")]
+    pub page_margins: Option<PageMarginsXml>,
+
+    #[serde(rename = "pageSetup", skip_serializing_if = "Option::is_none")]
+    pub page_setup: Option<PageSetupXml>,
+
+    #[serde(rename = "headerFooter", skip_serializing_if = "Option::is_none")]
+    pub header_footer: Option<HeaderFooterXml>,
+
     #[serde(rename = "drawing", skip_serializing_if = "Option::is_none")]
     pub drawing: Option<DrawingXml>,
 
@@ -258,4 +270,91 @@ pub struct DataValidationXml {
     pub formula1: Option<String>,
     #[serde(rename = "formula2", skip_serializing_if = "Option::is_none")]
     pub formula2: Option<String>,
+}
+
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct PrintOptionsXml {
+    #[serde(rename = "@headings", skip_serializing_if = "Option::is_none")]
+    pub headings: Option<u8>,
+    #[serde(rename = "@gridLines", skip_serializing_if = "Option::is_none")]
+    pub grid_lines: Option<u8>,
+    #[serde(rename = "@horizontalCentered", skip_serializing_if = "Option::is_none")]
+    pub horizontal_centered: Option<u8>,
+    #[serde(rename = "@verticalCentered", skip_serializing_if = "Option::is_none")]
+    pub vertical_centered: Option<u8>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct PageMarginsXml {
+    #[serde(rename = "@left")]
+    pub left: f64,
+    #[serde(rename = "@right")]
+    pub right: f64,
+    #[serde(rename = "@top")]
+    pub top: f64,
+    #[serde(rename = "@bottom")]
+    pub bottom: f64,
+    #[serde(rename = "@header")]
+    pub header: f64,
+    #[serde(rename = "@footer")]
+    pub footer: f64,
+}
+
+impl Default for PageMarginsXml {
+    fn default() -> Self {
+        Self {
+            left: 0.7,
+            right: 0.7,
+            top: 0.75,
+            bottom: 0.75,
+            header: 0.3,
+            footer: 0.3,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct PageSetupXml {
+    #[serde(rename = "@paperSize", skip_serializing_if = "Option::is_none")]
+    pub paper_size: Option<u32>,
+    #[serde(rename = "@scale", skip_serializing_if = "Option::is_none")]
+    pub scale: Option<u32>,
+    #[serde(rename = "@fitToWidth", skip_serializing_if = "Option::is_none")]
+    pub fit_to_width: Option<u32>,
+    #[serde(rename = "@fitToHeight", skip_serializing_if = "Option::is_none")]
+    pub fit_to_height: Option<u32>,
+    #[serde(rename = "@pageOrder", skip_serializing_if = "Option::is_none")]
+    pub page_order: Option<String>,
+    #[serde(rename = "@orientation", skip_serializing_if = "Option::is_none")]
+    pub orientation: Option<String>,
+    #[serde(rename = "@useFirstPageNumber", skip_serializing_if = "Option::is_none")]
+    pub use_first_page_number: Option<u8>,
+    #[serde(rename = "@horizontalDpi", skip_serializing_if = "Option::is_none")]
+    pub horizontal_dpi: Option<u32>,
+    #[serde(rename = "@verticalDpi", skip_serializing_if = "Option::is_none")]
+    pub vertical_dpi: Option<u32>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct HeaderFooterXml {
+    #[serde(rename = "@alignWithMargins", skip_serializing_if = "Option::is_none")]
+    pub align_with_margins: Option<u8>,
+    #[serde(rename = "@differentOddEven", skip_serializing_if = "Option::is_none")]
+    pub different_odd_even: Option<u8>,
+    #[serde(rename = "@differentFirst", skip_serializing_if = "Option::is_none")]
+    pub different_first: Option<u8>,
+
+    #[serde(rename = "oddHeader", skip_serializing_if = "Option::is_none")]
+    pub odd_header: Option<String>,
+    #[serde(rename = "oddFooter", skip_serializing_if = "Option::is_none")]
+    pub odd_footer: Option<String>,
+    #[serde(rename = "evenHeader", skip_serializing_if = "Option::is_none")]
+    pub even_header: Option<String>,
+    #[serde(rename = "evenFooter", skip_serializing_if = "Option::is_none")]
+    pub even_footer: Option<String>,
+    #[serde(rename = "firstHeader", skip_serializing_if = "Option::is_none")]
+    pub first_header: Option<String>,
+    #[serde(rename = "firstFooter", skip_serializing_if = "Option::is_none")]
+    pub first_footer: Option<String>,
 }

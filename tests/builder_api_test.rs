@@ -63,3 +63,26 @@ fn test_fluent_builder_api() {
 
     assert!(std::path::Path::new(path).exists());
 }
+
+#[test]
+#[test]
+fn test_strict_coordinate_types() {
+    let mut workbook = xlsx_rs::Workbook::new();
+    workbook.worksheets.insert(
+        "Coordinates".to_string(),
+        xlsx_rs::api::worksheet::Worksheet::new(),
+    );
+    if let mut sheet = workbook.edit_sheet("Coordinates").unwrap() {
+        sheet.write_string("A1", "StrCoord").unwrap();
+        sheet.write_string((2, 1), "TupleCoord").unwrap(); // B1
+    }
+
+    assert_eq!(
+        workbook.get_cell_value("Coordinates", "A1"),
+        Some("StrCoord".to_string())
+    );
+    assert_eq!(
+        workbook.get_cell_value("Coordinates", (2, 1)),
+        Some("TupleCoord".to_string())
+    );
+}
