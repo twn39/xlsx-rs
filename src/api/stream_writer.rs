@@ -172,9 +172,14 @@ impl<'a, W: Write + Seek> SheetStreamWriter<'a, W> {
                 write!(self.parent.zip, " s=\"{}\"", s)?;
             }
             write!(self.parent.zip, ">")?;
+
+            if let Some(f) = &cell_xml.f {
+                write!(self.parent.zip, "<f>{}</f>", f)?;
+            }
             if let Some(v) = &cell_xml.v {
                 write!(self.parent.zip, "<v>{}</v>", v)?;
             }
+
             write!(self.parent.zip, "</c>")?;
         }
         write!(self.parent.zip, "</row>")?;
@@ -185,6 +190,44 @@ impl<'a, W: Write + Seek> SheetStreamWriter<'a, W> {
     pub fn write_string_cell(&mut self, val: &str, style_id: Option<u32>) -> Cell {
         let idx = self.parent.shared_strings.add_string(val.to_string());
         let mut cell = Cell::new(CellValue::SharedString(idx));
+        if let Some(s) = style_id {
+            cell = cell.with_style(s);
+        }
+        cell
+    }
+
+    pub fn write_rich_string_cell(
+        &mut self,
+        rich_text: crate::api::rich_text::RichText,
+        style_id: Option<u32>,
+    ) -> Cell {
+        let idx = self.parent.shared_strings.add_rich_text(rich_text.runs);
+        let mut cell = Cell::new(CellValue::SharedString(idx));
+        if let Some(s) = style_id {
+            cell = cell.with_style(s);
+        }
+        cell
+    }
+
+    pub fn write_number_cell(&mut self, val: f64, style_id: Option<u32>) -> Cell {
+        let mut cell = Cell::new(CellValue::Number(val));
+        if let Some(s) = style_id {
+            cell = cell.with_style(s);
+        }
+        cell
+    }
+
+    pub fn write_bool_cell(&mut self, val: bool, style_id: Option<u32>) -> Cell {
+        let mut cell = Cell::new(CellValue::Boolean(val));
+        if let Some(s) = style_id {
+            cell = cell.with_style(s);
+        }
+        cell
+    }
+
+    pub fn write_formula_cell(&mut self, formula: &str, style_id: Option<u32>) -> Cell {
+        let mut cell = Cell::new(CellValue::Empty);
+        cell.formula = Some(formula.to_string());
         if let Some(s) = style_id {
             cell = cell.with_style(s);
         }

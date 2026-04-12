@@ -143,6 +143,12 @@ impl<'a, R: Read + Seek> Iterator for SheetRowIter<'a, R> {
                             f: None,
                             v: None,
                         });
+                    } else if name.as_ref() == b"f" && in_c {
+                        if let Ok(Event::Text(f_e)) = self.reader.read_event_into(&mut self.buf) {
+                            if let Some(c) = &mut current_cell {
+                                c.f = Some(String::from_utf8_lossy(f_e.as_ref()).into_owned());
+                            }
+                        }
                     }
                 }
                 Ok(Event::Empty(ref e)) => {

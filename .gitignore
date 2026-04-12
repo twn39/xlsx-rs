@@ -44,3 +44,4 @@ core.*
 # Coverage files
 *.profraw
 *.profdata
+venv
