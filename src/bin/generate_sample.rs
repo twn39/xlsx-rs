@@ -51,6 +51,11 @@ fn main() {
 
     let link_style = workbook.create_style().color("FF0000FF").build(); // Underline isn't explicitly in API yet, but color is blue
 
+    // 预先注册一些全局多媒体（如图片），返回可供 Sheet 调用的唯一 index
+    let test_png_bytes = std::fs::read("test.png")
+        .expect("Failed to read test.png. Make sure it exists in the root directory.");
+    let media_id = workbook.add_media("image1.png", test_png_bytes);
+
     // ==================
     // 2. 写入数据与应用样式
     // ==================
@@ -107,6 +112,9 @@ fn main() {
             .unwrap()
             .set_style(alert_style);
 
+        // 第二阶段特性：创建表格 (Table) 自动带筛选与条纹
+        sheet.add_table("A2:C4", "HardwareTable", "HardwareTable", vec!["Item", "Cost", "In Stock"]);
+
         // 第二阶段特性：富文本 (Rich Text)
         let rich_text = RichText::new()
             .add_custom_text("Warning: ", None, None, Some("FFFF0000"), true, false)
@@ -137,6 +145,10 @@ fn main() {
             .write_formula("B7", "SUM(B3:B4)")
             .unwrap()
             .set_style(total_style);
+
+        // 新增的史诗级功能：插入图片！
+        // 我们通过 workbook 提前写入了一个红色的 100x100 的 PNG 并获取了 media_id
+        sheet.insert_image("C8", media_id, 100, 100).unwrap();
     }
 
     // ==================

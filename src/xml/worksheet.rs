@@ -26,6 +26,15 @@ pub struct WorksheetXml {
 
     #[serde(rename = "hyperlinks", skip_serializing_if = "Option::is_none")]
     pub hyperlinks: Option<HyperlinksXml>,
+
+    #[serde(rename = "drawing", skip_serializing_if = "Option::is_none")]
+    pub drawing: Option<DrawingXml>,
+
+    #[serde(rename = "legacyDrawing", skip_serializing_if = "Option::is_none")]
+    pub legacy_drawing: Option<DrawingXml>,
+
+    #[serde(rename = "tableParts", skip_serializing_if = "Option::is_none")]
+    pub table_parts: Option<TablePartsXml>,
 }
 
 fn default_xmlns() -> String {
@@ -164,6 +173,27 @@ pub struct HyperlinkXml {
     #[serde(rename = "@ref")]
     pub ref_str: String,
 
-    #[serde(rename = "@r:id")]
+    #[serde(rename = "@id")]
+    pub r_id: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct DrawingXml {
+    #[serde(rename = "@id")]
+    pub r_id: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct TablePartsXml {
+    #[serde(rename = "@count")]
+    pub count: usize,
+
+    #[serde(rename = "tablePart", default)]
+    pub table_parts: Vec<TablePartXml>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct TablePartXml {
+    #[serde(rename = "@id")]
     pub r_id: String,
 }

@@ -1,11 +1,30 @@
 use crate::api::cell::Cell;
 use crate::error::Result;
 use crate::xml::worksheet::{
-    CellXml, ColXml, ColsXml, HyperlinkXml, HyperlinksXml, MergeCellXml, MergeCellsXml, PaneXml,
-    RowXml, SheetDataXml, SheetFormatPrXml, SheetViewXml, SheetViewsXml, WorksheetXml,
+    CellXml, ColXml, ColsXml, DrawingXml, HyperlinkXml, HyperlinksXml, MergeCellXml, MergeCellsXml,
+    PaneXml, RowXml, SheetDataXml, SheetFormatPrXml, SheetViewXml, SheetViewsXml, WorksheetXml,
+    TablePartsXml, TablePartXml,
 };
 
 use std::collections::BTreeMap;
+
+#[derive(Debug, Clone)]
+pub struct ImagePlacement {
+    pub col: u32,
+    pub row: u32,
+    pub media_index: u32,
+    pub width_emu: u32,
+    pub height_emu: u32,
+}
+
+#[derive(Debug, Clone)]
+pub struct Table {
+    pub name: String,
+    pub display_name: String,
+    pub ref_range: String,
+    pub columns: Vec<String>,
+    pub style_name: String,
+}
 
 pub struct Worksheet {
     /// BTreeMap stores cells by (row, col)
@@ -17,6 +36,10 @@ pub struct Worksheet {
     pub freeze_panes: Option<(u32, u32, String)>,
     /// Maps Cell coord (e.g. "A1") to URL
     pub hyperlinks: BTreeMap<String, String>,
+    /// Stores the list of images placed on this worksheet
+    pub images: Vec<ImagePlacement>,
+    /// Tables applied to this worksheet
+    pub tables: Vec<Table>,
 }
 
 impl Worksheet {
@@ -28,6 +51,8 @@ impl Worksheet {
             merge_cells: Vec::new(),
             freeze_panes: None,
             hyperlinks: BTreeMap::new(),
+            images: Vec::new(),
+            tables: Vec::new(),
         }
     }
 
@@ -39,6 +64,8 @@ impl Worksheet {
         let mut merge_cells = Vec::new();
         let mut freeze_panes = None;
         let hyperlinks = BTreeMap::new();
+        let images = Vec::new();
+        let tables = Vec::new();
 
         if let Some(views) = xml.sheet_views {
             if let Some(view) = views.sheet_views.first() {
@@ -92,6 +119,8 @@ impl Worksheet {
             merge_cells,
             freeze_panes,
             hyperlinks,
+            images,
+            tables,
         })
     }
 
@@ -197,6 +226,29 @@ impl Worksheet {
             None
         };
 
+        let drawing = if !self.images.is_empty() {
+            // We just link to the first drawing file. The ID will be updated in workbook save.
+            Some(DrawingXml {
+                r_id: "rId_drawing".to_string(),
+            })
+        } else {
+            None
+        };
+
+        let table_parts = if !self.tables.is_empty() {
+            let mut parts = Vec::new();
+            for (idx, _) in self.tables.iter().enumerate() {
+                // IDs will be replaced in workbook
+                parts.push(TablePartXml { r_id: format!("rId_table_{}", idx + 1) });
+            }
+            Some(TablePartsXml {
+                count: parts.len(),
+                table_parts: parts,
+            })
+        } else {
+            None
+        };
+
         let xml = WorksheetXml {
             xmlns: "http://schemas.openxmlformats.org/spreadsheetml/2006/main".to_string(),
             xmlns_r: "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -209,6 +261,9 @@ impl Worksheet {
             sheet_data: SheetDataXml { rows },
             merge_cells,
             hyperlinks,
+            drawing,
+            legacy_drawing: None,
+            table_parts,
         };
 
         let mut buf = String::new();
@@ -339,6 +394,44 @@ impl<'a> SheetEditor<'a> {
         self.sheet
             .hyperlinks
             .insert(coord.to_string(), url.to_string());
+        self
+    }
+
+    /// Inserts an image into the worksheet at the specified coordinate.
+    /// You must first add the image to the `Workbook` using `add_media` to get its `media_index`.
+    pub fn insert_image(
+        &mut self,
+        coord: &str,
+        media_index: u32,
+        width_px: u32,
+        height_px: u32,
+    ) -> Result<&mut Self> {
+        let (col, row) = crate::utils::coordinate::coordinate_to_index(coord)?;
+        // Roughly convert pixels to EMU (English Metric Units).
+        // 1 pixel ≈ 9525 EMU (assuming 96 DPI)
+        let width_emu = width_px * 9525;
+        let height_emu = height_px * 9525;
+
+        self.sheet.images.push(ImagePlacement {
+            col,
+            row,
+            media_index,
+            width_emu,
+            height_emu,
+        });
+
+        Ok(self)
+    }
+
+    /// Adds a table to the worksheet over the specified range.
+    pub fn add_table(&mut self, ref_range: &str, name: &str, display_name: &str, columns: Vec<&str>) -> &mut Self {
+        self.sheet.tables.push(Table {
+            name: name.to_string(),
+            display_name: display_name.to_string(),
+            ref_range: ref_range.to_string(),
+            columns: columns.into_iter().map(|s| s.to_string()).collect(),
+            style_name: "TableStyleMedium9".to_string(), // Default style
+        });
         self
     }
 }

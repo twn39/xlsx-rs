@@ -1,0 +1,406 @@
+use rayon::prelude::*;
+use std::collections::HashMap;
+use std::io::{Read, Write};
+
+use crate::api::cell::CellValue;
+use crate::api::shared_strings::SharedStrings;
+use crate::api::styles::StyleManager;
+use crate::api::worksheet::Worksheet;
+use crate::archive::ZipArchiveManager;
+use crate::error::Result;
+use crate::xml::workbook::{SheetXml, WorkbookXml};
+
+pub struct Workbook {
+    pub archive: ZipArchiveManager,
+    pub worksheets: HashMap<String, Worksheet>,
+    pub shared_strings: SharedStrings,
+    pub styles: StyleManager,
+    pub media: Vec<(String, Vec<u8>)>, // (name, bytes), e.g. ("image1.png", [..])
+}
+
+impl Workbook {
+    pub fn new() -> Self {
+        let mut worksheets = HashMap::new();
+        worksheets.insert("Sheet1".to_string(), Worksheet::new());
+
+        Self {
+            archive: ZipArchiveManager::new(),
+            worksheets,
+            shared_strings: SharedStrings::new(),
+            styles: StyleManager::new(),
+            media: Vec::new(),
+        }
+    }
+
+    pub fn from_reader<R: Read + std::io::Seek>(reader: R) -> Result<Self> {
+        let archive = ZipArchiveManager::from_reader(reader)?;
+
+        // 1. Read workbook.xml to get sheet names and ids
+        let mut sheet_metadata = Vec::new();
+
+        if let Some(workbook_data) = archive.read_file("xl/workbook.xml") {
+            let workbook_xml: WorkbookXml = quick_xml::de::from_reader(workbook_data)?;
+            for sheet in workbook_xml.sheets.sheets {
+                sheet_metadata.push(sheet);
+            }
+        }
+
+        // Parallel deserialization of worksheets: CPU heavy!
+        // `archive.files` is owned by `archive`, but we can iterate data and parse safely in parallel.
+        let mut parsed_worksheets: Result<Vec<(String, Worksheet)>> = sheet_metadata
+            .into_par_iter()
+            .map(|sheet| {
+                let path = format!("xl/worksheets/sheet{}.xml", sheet.sheet_id);
+                if let Some(sheet_data) = archive.read_file(&path) {
+                    let worksheet = Worksheet::from_xml_bytes(sheet_data)?;
+                    Ok((sheet.name, worksheet))
+                } else {
+                    Ok((sheet.name, Worksheet::new())) // Default empty if not found but listed
+                }
+            })
+            .collect();
+
+        let worksheets: HashMap<String, Worksheet> = parsed_worksheets?.into_iter().collect();
+
+        // 2. Read shared strings
+        let shared_strings = if let Some(ss_data) = archive.read_file("xl/sharedStrings.xml") {
+            SharedStrings::from_xml_bytes(ss_data)?
+        } else {
+            SharedStrings::new()
+        };
+
+        // 3. Read styles
+        let styles = if let Some(styles_data) = archive.read_file("xl/styles.xml") {
+            StyleManager::from_xml_bytes(styles_data)?
+        } else {
+            StyleManager::new()
+        };
+
+        // 4. Load media files
+        let mut media = Vec::new();
+        for (path, bytes) in &archive.files {
+            if path.starts_with("xl/media/") {
+                let name = path.trim_start_matches("xl/media/").to_string();
+                media.push((name, bytes.clone()));
+            }
+        }
+
+        Ok(Self {
+            archive,
+            worksheets,
+            shared_strings,
+            styles,
+            media,
+        })
+    }
+
+    pub fn get_worksheet_mut(&mut self, name: &str) -> Option<&mut Worksheet> {
+        self.worksheets.get_mut(name)
+    }
+
+    /// Provides a fluent SheetEditor that implicitly manages strings and styles
+    pub fn edit_sheet(&mut self, name: &str) -> Option<crate::api::worksheet::SheetEditor<'_>> {
+        let sheet = self.worksheets.get_mut(name)?;
+        Some(crate::api::worksheet::SheetEditor::new(
+            sheet,
+            &mut self.shared_strings,
+        ))
+    }
+
+    /// Returns a fluent builder to create and register a new format style
+    pub fn create_style(&mut self) -> crate::api::styles::StyleBuilder<'_> {
+        crate::api::styles::StyleBuilder::new(&mut self.styles)
+    }
+
+    /// Registers a media file (like png, jpg) globally in the workbook and returns its index
+    pub fn add_media(&mut self, filename: &str, bytes: Vec<u8>) -> u32 {
+        let index = self.media.len() as u32;
+        self.media.push((filename.to_string(), bytes));
+        index
+    }
+
+    pub fn get_cell_value(&self, sheet_name: &str, coord: &str) -> Option<String> {
+        let (col, row) = crate::utils::coordinate::coordinate_to_index(coord).ok()?;
+        let sheet = self.worksheets.get(sheet_name)?;
+        let cell = sheet.get_cell(row, col)?;
+
+        match &cell.value {
+            CellValue::String(s) => Some(s.clone()),
+            CellValue::SharedString(idx) => self.shared_strings.get_string(*idx),
+            CellValue::Number(n) => Some(n.to_string()),
+            CellValue::Boolean(b) => Some(if *b {
+                "TRUE".to_string()
+            } else {
+                "FALSE".to_string()
+            }),
+            CellValue::Error(e) => Some(e.clone()),
+            CellValue::Empty => None,
+        }
+    }
+
+    pub fn save<W: Write + std::io::Seek>(&mut self, writer: W) -> Result<()> {
+        let mut sheets_xml = Vec::new();
+        let mut workbook_rels = String::new();
+        workbook_rels.push_str(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#);
+        workbook_rels.push('\n');
+        workbook_rels.push_str(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#);
+
+        let mut defaults_xml = String::new();
+        defaults_xml.push_str(r#"<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>"#);
+        defaults_xml.push_str(r#"<Default Extension="xml" ContentType="application/xml"/>"#);
+
+        let mut overrides_xml = String::new();
+        overrides_xml.push_str(r#"<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>"#);
+        overrides_xml.push_str(r#"<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>"#);
+
+        if !self.shared_strings.strings.is_empty() {
+            overrides_xml.push_str(r#"<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>"#);
+        }
+
+        // Parallelize Worksheet serialization (CPU heavy task)
+        // Convert to a flat collection for par_iter mapping
+        let sheets_ref: Vec<(&String, &Worksheet)> = self.worksheets.iter().collect();
+        let mut sheet_results: Vec<(
+            String,
+            u32,
+            String,
+            Vec<u8>,
+            Option<String>,
+            Option<(String, String)>,
+        )> = sheets_ref
+            .into_par_iter()
+            .enumerate()
+            .map(|(idx, (name, worksheet))| {
+                let sheet_id = (idx + 1) as u32;
+                let path = format!("xl/worksheets/sheet{}.xml", sheet_id);
+                let mut data = String::from_utf8(worksheet.to_xml_bytes().unwrap_or_default())
+                    .unwrap_or_default();
+
+                let mut sheet_rels = String::new();
+                sheet_rels.push_str(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#);
+                sheet_rels.push('\n');
+                sheet_rels.push_str(
+                    r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#,
+                );
+
+                let mut rel_id = 1;
+                let mut has_rels = false;
+
+                for (_coord, url) in worksheet.hyperlinks.iter() {
+                    sheet_rels.push_str(&format!(
+                        r#"<Relationship Id="rId{}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="{}" TargetMode="External"/>"#,
+                        rel_id, url
+                    ));
+                    rel_id += 1;
+                    has_rels = true;
+                }
+
+                // Handle drawings mapping
+                let drawing_data = if !worksheet.images.is_empty() {
+                    sheet_rels.push_str(&format!(
+                        r#"<Relationship Id="rId_drawing" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing{}.xml"/>"#,
+                        sheet_id
+                    ));
+                    has_rels = true;
+
+                    // Generate drawing1.xml internally
+                    let mut drawing_xml = crate::xml::drawings::WsDrXml::default();
+                    let mut drawing_rels = String::new();
+                    drawing_rels.push_str(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#);
+                    drawing_rels.push('\n');
+                    drawing_rels.push_str(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#);
+
+                    for (img_idx, img) in worksheet.images.iter().enumerate() {
+                        let d_r_id = img_idx + 1;
+                        let media_name = format!("image{}.png", img.media_index + 1); // Default extensions
+
+                        // We map drawing relations to media
+                        drawing_rels.push_str(&format!(
+                            r#"<Relationship Id="rId{}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/{}"/>"#,
+                            d_r_id, media_name
+                        ));
+
+                        // Add simple TwoCellAnchor
+                        let anchor = crate::xml::drawings::TwoCellAnchorXml {
+                            from: crate::xml::drawings::MarkerXml {
+                                col: img.col - 1,
+                                col_off: 0,
+                                row: img.row - 1,
+                                row_off: 0,
+                            },
+                            // Endpoint with sizes
+                            to: crate::xml::drawings::MarkerXml {
+                                col: img.col - 1,
+                                col_off: img.width_emu,
+                                row: img.row - 1,
+                                row_off: img.height_emu,
+                            },
+                            pic: crate::xml::drawings::PicXml {
+                                nv_pic_pr: crate::xml::drawings::NvPicPrXml {
+                                    c_nv_pr: crate::xml::drawings::CNvPrXml {
+                                        id: d_r_id as u32,
+                                        name: format!("Picture {}", d_r_id),
+                                        descr: None,
+                                    },
+                                    c_nv_pic_pr: crate::xml::drawings::CNvPicPrXml {
+                                        pic_locks: Some(crate::xml::drawings::PicLocksXml { no_change_aspect: 1 }),
+                                    },
+                                },
+                                blip_fill: crate::xml::drawings::BlipFillXml {
+                                    blip: crate::xml::drawings::BlipXml {
+                                        xmlns_r: "http://schemas.openxmlformats.org/officeDocument/2006/relationships".to_string(),
+                                        embed: format!("rId{}", d_r_id),
+                                    },
+                                    stretch: crate::xml::drawings::StretchXml {
+                                        fill_rect: crate::xml::drawings::FillRectXml {},
+                                    },
+                                },
+                                sp_pr: crate::xml::drawings::SpPrXml {
+                                    prst_geom: crate::xml::drawings::PrstGeomXml {
+                                        prst: "rect".to_string(),
+                                        av_lst: crate::xml::drawings::EmptyXml {},
+                                    },
+                                },
+                            },
+                            client_data: None,
+                        };
+                        drawing_xml.two_cell_anchors.push(anchor);
+                    }
+                    drawing_rels.push_str("</Relationships>");
+
+                    let mut d_buf = String::new();
+                    d_buf.push_str(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#);
+                    d_buf.push('\n');
+                    
+                    let mut inner_buf = String::new();
+                    quick_xml::se::to_writer(&mut inner_buf, &drawing_xml).unwrap();
+                    // Inject missing namespaces
+                    inner_buf = inner_buf.replace("<xdr:wsDr>", r#"<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">"#);
+                    d_buf.push_str(&inner_buf);
+
+                    Some((d_buf, drawing_rels))
+                } else {
+                    // Update XML placeholder to remove the tag if there are no images
+                    data = data.replace(r#"<drawing r:id="rId_drawing"/>"#, "");
+                    None
+                };
+
+                sheet_rels.push_str("</Relationships>");
+
+                let rels_xml = if has_rels { Some(sheet_rels) } else { None };
+
+                (
+                    name.clone(),
+                    sheet_id,
+                    path,
+                    data.into_bytes(),
+                    rels_xml,
+                    drawing_data,
+                )
+            })
+            .collect();
+
+        let mut sheet_id_counter = 1;
+        for (name, sheet_id, path, data, rels_xml, drawing_data) in sheet_results {
+            self.archive.write_file(&path, data);
+            if let Some(rels) = rels_xml {
+                self.archive.write_file(
+                    &format!("xl/worksheets/_rels/sheet{}.xml.rels", sheet_id),
+                    rels.into_bytes(),
+                );
+            }
+
+            if let Some((draw_xml, draw_rels)) = drawing_data {
+                self.archive.write_file(&format!("xl/drawings/drawing{}.xml", sheet_id), draw_xml.into_bytes());
+                self.archive.write_file(&format!("xl/drawings/_rels/drawing{}.xml.rels", sheet_id), draw_rels.into_bytes());
+                
+                content_types.push_str(&format!(
+                    r#"<Override PartName="/xl/drawings/drawing{}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>"#,
+                    sheet_id
+                ));
+            }
+
+            sheets_xml.push(SheetXml {
+                name: name.clone(),
+                sheet_id,
+                r_id: format!("rId{}", sheet_id),
+            });
+
+            workbook_rels.push_str(&format!(
+                r#"<Relationship Id="rId{}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{}.xml"/>"#,
+                sheet_id, sheet_id
+            ));
+
+            content_types.push_str(&format!(
+                r#"<Override PartName="/{}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>"#,
+                path
+            ));
+
+            sheet_id_counter = sheet_id + 1;
+        }
+
+        // Write media files to zip
+        for (idx, (name, bytes)) in self.media.iter().enumerate() {
+            let path = format!("xl/media/{}", name);
+            self.archive.write_file(&path, bytes.clone());
+            
+            // Simple mapping for Content_Types (e.g., png/jpeg)
+            if name.ends_with(".png") && !content_types.contains("Extension=\"png\"") {
+                content_types.push_str(r#"<Default Extension="png" ContentType="image/png"/>"#);
+            } else if (name.ends_with(".jpg") || name.ends_with(".jpeg")) && !content_types.contains("Extension=\"jpeg\"") {
+                content_types.push_str(r#"<Default Extension="jpeg" ContentType="image/jpeg"/>"#);
+            }
+        }
+
+        // Add shared strings to rels
+        if !self.shared_strings.strings.is_empty() {
+            workbook_rels.push_str(&format!(
+                r#"<Relationship Id="rId{}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>"#,
+                sheet_id_counter
+            ));
+            let ss_data = self.shared_strings.to_xml_bytes()?;
+            self.archive.write_file("xl/sharedStrings.xml", ss_data);
+            sheet_id_counter += 1;
+        }
+
+        // Add styles to rels and archive
+        workbook_rels.push_str(&format!(
+            r#"<Relationship Id="rId{}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>"#,
+            sheet_id_counter
+        ));
+        let styles_data = self.styles.to_xml_bytes()?;
+        self.archive.write_file("xl/styles.xml", styles_data);
+
+        workbook_rels.push_str("</Relationships>");
+        content_types.push_str("</Types>");
+
+        self.archive
+            .write_file("xl/_rels/workbook.xml.rels", workbook_rels.into_bytes());
+        self.archive
+            .write_file("[Content_Types].xml", content_types.into_bytes());
+
+        // write workbook.xml
+        let wb_xml = WorkbookXml {
+            xmlns: "http://schemas.openxmlformats.org/spreadsheetml/2006/main".to_string(),
+            xmlns_r: "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+                .to_string(),
+            sheets: crate::xml::workbook::SheetsXml { sheets: sheets_xml },
+        };
+        let mut wb_buf = String::new();
+        wb_buf.push_str(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#);
+        wb_buf.push('\n');
+        quick_xml::se::to_writer(&mut wb_buf, &wb_xml)?;
+        self.archive
+            .write_file("xl/workbook.xml", wb_buf.into_bytes());
+
+        // write _rels/.rels
+        let root_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+    <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>"#;
+        self.archive
+            .write_file("_rels/.rels", root_rels.as_bytes().to_vec());
+
+        self.archive.write_to(writer)
+    }
+}
