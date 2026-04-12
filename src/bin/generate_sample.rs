@@ -49,6 +49,13 @@ fn main() {
         .border_top("double", "FF000000")
         .build();
 
+    let alert_dxf = workbook
+        .create_dxf()
+        .bold()
+        .color("FF9C0006")
+        .bg_color("FFFFC7CE")
+        .build();
+
     let link_style = workbook.create_style().color("FF0000FF").build(); // Underline isn't explicitly in API yet, but color is blue
 
     // 预先注册一些全局多媒体（如图片），返回可供 Sheet 调用的唯一 index
@@ -128,6 +135,13 @@ fn main() {
                 true,
             );
         sheet.write_rich_string("A5", rich_text).unwrap();
+
+        // 第三阶段特性：数据有效性 (Data Validation) 和条件格式 (Conditional Formatting)
+        let drop_down_items = vec!["Mechanical Keyboard", "Gaming Mouse", "Monitor Stand"];
+        sheet.add_data_validation("A3:A4", drop_down_items);
+        
+        // 当金额 > 1000 时，高亮显示红色背景与文字
+        sheet.add_conditional_formatting("B3:B4", alert_dxf, "greaterThan", "1000");
 
         // 第二阶段特性：超链接 (Hyperlinks)
         sheet

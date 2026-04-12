@@ -3,7 +3,7 @@ use crate::error::Result;
 use crate::xml::worksheet::{
     CellXml, ColXml, ColsXml, DrawingXml, HyperlinkXml, HyperlinksXml, MergeCellXml, MergeCellsXml,
     PaneXml, RowXml, SheetDataXml, SheetFormatPrXml, SheetViewXml, SheetViewsXml, WorksheetXml,
-    TablePartsXml, TablePartXml,
+    TablePartsXml, TablePartXml, DataValidationsXml, DataValidationXml, ConditionalFormattingXml, CfRuleXml,
 };
 
 use std::collections::BTreeMap;
@@ -40,6 +40,8 @@ pub struct Worksheet {
     pub images: Vec<ImagePlacement>,
     /// Tables applied to this worksheet
     pub tables: Vec<Table>,
+    pub data_validations: Vec<DataValidationXml>,
+    pub conditional_formatting: Vec<ConditionalFormattingXml>,
 }
 
 impl Worksheet {
@@ -53,6 +55,8 @@ impl Worksheet {
             hyperlinks: BTreeMap::new(),
             images: Vec::new(),
             tables: Vec::new(),
+            data_validations: Vec::new(),
+            conditional_formatting: Vec::new(),
         }
     }
 
@@ -66,6 +70,9 @@ impl Worksheet {
         let hyperlinks = BTreeMap::new();
         let images = Vec::new();
         let tables = Vec::new();
+        
+        let data_validations = xml.data_validations.map(|d| d.data_validation).unwrap_or_default();
+        let conditional_formatting = xml.conditional_formatting;
 
         if let Some(views) = xml.sheet_views {
             if let Some(view) = views.sheet_views.first() {
@@ -121,6 +128,8 @@ impl Worksheet {
             hyperlinks,
             images,
             tables,
+            data_validations,
+            conditional_formatting,
         })
     }
 
@@ -249,6 +258,15 @@ impl Worksheet {
             None
         };
 
+        let data_validations = if !self.data_validations.is_empty() {
+            Some(DataValidationsXml {
+                count: Some(self.data_validations.len()),
+                data_validation: self.data_validations.clone(),
+            })
+        } else {
+            None
+        };
+
         let xml = WorksheetXml {
             xmlns: "http://schemas.openxmlformats.org/spreadsheetml/2006/main".to_string(),
             xmlns_r: "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -260,6 +278,8 @@ impl Worksheet {
             cols,
             sheet_data: SheetDataXml { rows },
             merge_cells,
+            conditional_formatting: self.conditional_formatting.clone(),
+            data_validations,
             hyperlinks,
             drawing,
             legacy_drawing: None,
@@ -431,6 +451,40 @@ impl<'a> SheetEditor<'a> {
             ref_range: ref_range.to_string(),
             columns: columns.into_iter().map(|s| s.to_string()).collect(),
             style_name: "TableStyleMedium9".to_string(), // Default style
+        });
+        self
+    }
+
+    /// Adds a data validation rule (e.g., a dropdown list) to the specified range.
+    pub fn add_data_validation(&mut self, ref_range: &str, items: Vec<&str>) -> &mut Self {
+        let formula = format!("\"{}\"", items.join(","));
+        self.sheet.data_validations.push(DataValidationXml {
+            type_str: Some("list".to_string()),
+            allow_blank: Some(1),
+            show_input_message: Some(1),
+            show_error_message: Some(1),
+            sqref: ref_range.to_string(),
+            formula1: Some(formula),
+            formula2: None,
+        });
+        self
+    }
+
+    /// Adds a conditional formatting rule to the specified range.
+    pub fn add_conditional_formatting(&mut self, ref_range: &str, dxf_id: u32, operator: &str, value: &str) -> &mut Self {
+        let priority = self.sheet.conditional_formatting.iter().map(|cf| cf.cf_rules.len()).sum::<usize>() as u32 + 1;
+
+        self.sheet.conditional_formatting.push(ConditionalFormattingXml {
+            sqref: ref_range.to_string(),
+            cf_rules: vec![CfRuleXml {
+                type_str: "cellIs".to_string(),
+                dxf_id: Some(dxf_id),
+                priority,
+                operator: Some(operator.to_string()),
+                stop_if_true: Some(1),
+                text: None,
+                formula: vec![value.to_string()],
+            }],
         });
         self
     }

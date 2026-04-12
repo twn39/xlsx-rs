@@ -24,6 +24,12 @@ pub struct WorksheetXml {
     #[serde(rename = "mergeCells", skip_serializing_if = "Option::is_none")]
     pub merge_cells: Option<MergeCellsXml>,
 
+    #[serde(rename = "conditionalFormatting", skip_serializing_if = "Vec::is_empty", default)]
+    pub conditional_formatting: Vec<ConditionalFormattingXml>,
+
+    #[serde(rename = "dataValidations", skip_serializing_if = "Option::is_none")]
+    pub data_validations: Option<DataValidationsXml>,
+
     #[serde(rename = "hyperlinks", skip_serializing_if = "Option::is_none")]
     pub hyperlinks: Option<HyperlinksXml>,
 
@@ -196,4 +202,56 @@ pub struct TablePartsXml {
 pub struct TablePartXml {
     #[serde(rename = "@id")]
     pub r_id: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct ConditionalFormattingXml {
+    #[serde(rename = "@sqref")]
+    pub sqref: String,
+    #[serde(rename = "cfRule", default)]
+    pub cf_rules: Vec<CfRuleXml>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct CfRuleXml {
+    #[serde(rename = "@type")]
+    pub type_str: String,
+    #[serde(rename = "@dxfId", skip_serializing_if = "Option::is_none")]
+    pub dxf_id: Option<u32>,
+    #[serde(rename = "@priority")]
+    pub priority: u32,
+    #[serde(rename = "@operator", skip_serializing_if = "Option::is_none")]
+    pub operator: Option<String>,
+    #[serde(rename = "@stopIfTrue", skip_serializing_if = "Option::is_none")]
+    pub stop_if_true: Option<u8>,
+    #[serde(rename = "@text", skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(rename = "formula", skip_serializing_if = "Vec::is_empty", default)]
+    pub formula: Vec<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct DataValidationsXml {
+    #[serde(rename = "@count", skip_serializing_if = "Option::is_none")]
+    pub count: Option<usize>,
+    #[serde(rename = "dataValidation", default)]
+    pub data_validation: Vec<DataValidationXml>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct DataValidationXml {
+    #[serde(rename = "@type", skip_serializing_if = "Option::is_none")]
+    pub type_str: Option<String>,
+    #[serde(rename = "@allowBlank", skip_serializing_if = "Option::is_none")]
+    pub allow_blank: Option<u8>,
+    #[serde(rename = "@showInputMessage", skip_serializing_if = "Option::is_none")]
+    pub show_input_message: Option<u8>,
+    #[serde(rename = "@showErrorMessage", skip_serializing_if = "Option::is_none")]
+    pub show_error_message: Option<u8>,
+    #[serde(rename = "@sqref")]
+    pub sqref: String,
+    #[serde(rename = "formula1", skip_serializing_if = "Option::is_none")]
+    pub formula1: Option<String>,
+    #[serde(rename = "formula2", skip_serializing_if = "Option::is_none")]
+    pub formula2: Option<String>,
 }

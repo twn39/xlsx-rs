@@ -112,6 +112,11 @@ impl Workbook {
         crate::api::styles::StyleBuilder::new(&mut self.styles)
     }
 
+    /// Returns a fluent builder to create a new differential format (dxf) for Conditional Formatting
+    pub fn create_dxf(&mut self) -> crate::api::styles::DxfStyleBuilder<'_> {
+        crate::api::styles::DxfStyleBuilder::new(&mut self.styles)
+    }
+
     /// Registers a media file (like png, jpg) globally in the workbook and returns its index
     pub fn add_media(&mut self, filename: &str, bytes: Vec<u8>) -> u32 {
         let index = self.media.len() as u32;
@@ -224,7 +229,8 @@ impl Workbook {
                             name: table.name.clone(),
                             display_name: table.display_name.clone(),
                             ref_range: table.ref_range.clone(),
-                            totals_row_shown: 0,
+                            totals_row_shown: None,
+                            header_row_count: Some(1),
                             auto_filter: crate::xml::tables::AutoFilterXml { ref_range: table.ref_range.clone() },
                             table_columns: crate::xml::tables::TableColumnsXml { count: columns.len(), table_column: columns },
                             table_style_info: crate::xml::tables::TableStyleInfoXml {

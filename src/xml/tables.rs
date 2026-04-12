@@ -18,8 +18,11 @@ pub struct TableXml {
     #[serde(rename = "@ref")]
     pub ref_range: String,
 
-    #[serde(rename = "@totalsRowShown")]
-    pub totals_row_shown: u8,
+    #[serde(rename = "@headerRowCount", skip_serializing_if = "Option::is_none")]
+    pub header_row_count: Option<u8>,
+
+    #[serde(rename = "@totalsRowShown", skip_serializing_if = "Option::is_none")]
+    pub totals_row_shown: Option<u8>,
 
     #[serde(rename = "autoFilter")]
     pub auto_filter: AutoFilterXml,

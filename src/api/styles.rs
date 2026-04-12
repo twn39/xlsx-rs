@@ -2,7 +2,7 @@ use crate::error::Result;
 use crate::xml::styles::{
     AlignmentXml, BorderPrXml, BorderXml, BordersXml, CellStyleXfsXml, CellStyleXml, CellStylesXml,
     CellXfsXml, ColorXml, EmptyXml, FillXml, FillsXml, FontXml, FontsXml, NameXml, NumFmtXml,
-    NumFmtsXml, PatternFillXml, SizeXml, StyleSheetXml, XfXml,
+    NumFmtsXml, PatternFillXml, SizeXml, StyleSheetXml, XfXml, DxfsXml, DxfXml, TableStylesXml,
 };
 use rustc_hash::FxHashMap;
 
@@ -16,6 +16,8 @@ pub struct StyleManager {
     borders_map: FxHashMap<BorderXml, u32>,
     xfs: Vec<XfXml>,
     xfs_map: FxHashMap<XfXml, u32>,
+    dxfs: Vec<DxfXml>,
+    dxfs_map: FxHashMap<DxfXml, u32>,
 }
 
 impl StyleManager {
@@ -30,6 +32,8 @@ impl StyleManager {
             borders_map: FxHashMap::default(),
             xfs: Vec::new(),
             xfs_map: FxHashMap::default(),
+            dxfs: Vec::new(),
+            dxfs_map: FxHashMap::default(),
         };
 
         // Default Font (ID 0)
@@ -94,6 +98,8 @@ impl StyleManager {
             borders_map: FxHashMap::default(),
             xfs: Vec::new(),
             xfs_map: FxHashMap::default(),
+            dxfs: Vec::new(),
+            dxfs_map: FxHashMap::default(),
         };
 
         if let Some(f) = xml.fonts {
@@ -114,6 +120,11 @@ impl StyleManager {
         if let Some(x) = xml.cell_xfs {
             for xf in x.xfs {
                 manager.add_style(xf);
+            }
+        }
+        if let Some(d) = xml.dxfs {
+            for dxf in d.dxfs {
+                manager.add_dxf(dxf);
             }
         }
 
@@ -143,6 +154,14 @@ impl StyleManager {
                 count: Some(self.borders.len()),
                 borders: self.borders.clone(),
             }),
+            dxfs: if self.dxfs.is_empty() {
+                None
+            } else {
+                Some(DxfsXml {
+                    count: Some(self.dxfs.len()),
+                    dxfs: self.dxfs.clone(),
+                })
+            },
             cell_style_xfs: Some(CellStyleXfsXml {
                 count: Some(1),
                 xfs: vec![XfXml {
@@ -164,6 +183,11 @@ impl StyleManager {
                     xf_id: 0,
                     builtin_id: Some(0),
                 }],
+            }),
+            table_styles: Some(TableStylesXml {
+                count: 0,
+                default_table_style: "TableStyleMedium9".to_string(),
+                default_pivot_style: "PivotStyleLight16".to_string(),
             }),
         };
 
@@ -221,6 +245,17 @@ impl StyleManager {
         let id = self.xfs.len() as u32;
         self.xfs_map.insert(xf.clone(), id);
         self.xfs.push(xf);
+        id
+    }
+
+    /// Add a differential formatting record (dxf) and return its dxfId
+    pub fn add_dxf(&mut self, dxf: DxfXml) -> u32 {
+        if let Some(&id) = self.dxfs_map.get(&dxf) {
+            return id;
+        }
+        let id = self.dxfs.len() as u32;
+        self.dxfs_map.insert(dxf.clone(), id);
+        self.dxfs.push(dxf);
         id
     }
 }
@@ -406,5 +441,64 @@ impl<'a> StyleBuilder<'a> {
         }
 
         self.manager.add_style(xf)
+    }
+}
+
+pub struct DxfStyleBuilder<'a> {
+    manager: &'a mut StyleManager,
+    font: Option<FontXml>,
+    fill: Option<FillXml>,
+}
+
+impl<'a> DxfStyleBuilder<'a> {
+    pub fn new(manager: &'a mut StyleManager) -> Self {
+        Self { 
+            manager, 
+            font: None,
+            fill: None,
+        }
+    }
+
+    pub fn bold(mut self) -> Self {
+        let mut font = self.font.unwrap_or_default();
+        font.bold = Some(EmptyXml {});
+        self.font = Some(font);
+        self
+    }
+
+    pub fn italic(mut self) -> Self {
+        let mut font = self.font.unwrap_or_default();
+        font.italic = Some(EmptyXml {});
+        self.font = Some(font);
+        self
+    }
+
+    pub fn color(mut self, argb: &str) -> Self {
+        let mut font = self.font.unwrap_or_default();
+        font.color = Some(ColorXml { rgb: Some(argb.to_string()) });
+        self.font = Some(font);
+        self
+    }
+
+    pub fn bg_color(mut self, argb: &str) -> Self {
+        let mut fill = self.fill.unwrap_or_default();
+        fill.pattern_fill = Some(PatternFillXml {
+            pattern_type: "".to_string(), // Keep empty as dxf does not use patternType
+            fg_color: None,
+            bg_color: Some(ColorXml { rgb: Some(argb.to_string()) }),
+        });
+        self.fill = Some(fill);
+        self
+    }
+
+    /// Builds the format and registers it to the StyleManager, returning its `dxfId`
+    pub fn build(self) -> u32 {
+        let dxf = DxfXml {
+            font: self.font,
+            fill: self.fill,
+            border: None,
+        };
+
+        self.manager.add_dxf(dxf)
     }
 }

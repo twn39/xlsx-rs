@@ -20,12 +20,18 @@ pub struct StyleSheetXml {
 
     #[serde(rename = "cellStyleXfs", skip_serializing_if = "Option::is_none")]
     pub cell_style_xfs: Option<CellStyleXfsXml>,
-
+    
     #[serde(rename = "cellXfs", skip_serializing_if = "Option::is_none")]
     pub cell_xfs: Option<CellXfsXml>,
 
     #[serde(rename = "cellStyles", skip_serializing_if = "Option::is_none")]
     pub cell_styles: Option<CellStylesXml>,
+
+    #[serde(rename = "dxfs", skip_serializing_if = "Option::is_none")]
+    pub dxfs: Option<DxfsXml>,
+
+    #[serde(rename = "tableStyles", skip_serializing_if = "Option::is_none")]
+    pub table_styles: Option<TableStylesXml>,
 }
 
 fn default_xmlns() -> String {
@@ -115,7 +121,7 @@ pub struct FillXml {
 
 #[derive(Debug, Serialize, Deserialize, Default, Clone, PartialEq, Eq, Hash)]
 pub struct PatternFillXml {
-    #[serde(rename = "@patternType")]
+    #[serde(rename = "@patternType", skip_serializing_if = "String::is_empty")]
     pub pattern_type: String,
 
     #[serde(rename = "fgColor", skip_serializing_if = "Option::is_none")]
@@ -124,7 +130,6 @@ pub struct PatternFillXml {
     #[serde(rename = "bgColor", skip_serializing_if = "Option::is_none")]
     pub bg_color: Option<ColorXml>,
 }
-
 #[derive(Debug, Serialize, Deserialize, Default, Clone, PartialEq, Eq, Hash)]
 pub struct BordersXml {
     #[serde(rename = "@count", skip_serializing_if = "Option::is_none")]
@@ -201,6 +206,36 @@ pub struct AlignmentXml {
     pub vertical: Option<String>,
     #[serde(rename = "@wrapText", skip_serializing_if = "Option::is_none")]
     pub wrap_text: Option<u8>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone, PartialEq, Eq, Hash)]
+pub struct TableStylesXml {
+    #[serde(rename = "@count")]
+    pub count: usize,
+    #[serde(rename = "@defaultTableStyle")]
+    pub default_table_style: String,
+    #[serde(rename = "@defaultPivotStyle")]
+    pub default_pivot_style: String,
+}
+#[derive(Debug, Serialize, Deserialize, Default, Clone, PartialEq, Eq, Hash)]
+pub struct DxfsXml {
+    #[serde(rename = "@count", skip_serializing_if = "Option::is_none")]
+    pub count: Option<usize>,
+
+    #[serde(rename = "dxf", default)]
+    pub dxfs: Vec<DxfXml>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone, PartialEq, Eq, Hash)]
+pub struct DxfXml {
+    #[serde(rename = "font", skip_serializing_if = "Option::is_none")]
+    pub font: Option<FontXml>,
+    
+    #[serde(rename = "fill", skip_serializing_if = "Option::is_none")]
+    pub fill: Option<FillXml>,
+    
+    #[serde(rename = "border", skip_serializing_if = "Option::is_none")]
+    pub border: Option<BorderXml>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Default, Clone, PartialEq, Eq, Hash)]
