@@ -165,7 +165,7 @@ impl Worksheet {
         })
     }
 
-    pub fn to_xml_bytes(&self) -> Result<Vec<u8>> {
+    pub fn to_xml_bytes(&self, pivot_tables: Option<crate::xml::worksheet::PivotTablesXml>) -> Result<Vec<u8>> {
         let mut rows = Vec::new();
         let mut current_row_idx = None;
         let mut current_cells = Vec::new();
@@ -321,8 +321,8 @@ impl Worksheet {
             hyperlinks,
             drawing,
             legacy_drawing: None,
+            pivot_tables,
             table_parts,
-            pivot_tables: None,
         };
 
         let mut buf = String::new();

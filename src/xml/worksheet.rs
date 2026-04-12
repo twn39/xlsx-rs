@@ -55,11 +55,11 @@ pub struct WorksheetXml {
     #[serde(rename = "legacyDrawing", skip_serializing_if = "Option::is_none")]
     pub legacy_drawing: Option<DrawingXml>,
 
-    #[serde(rename = "tableParts", skip_serializing_if = "Option::is_none")]
-    pub table_parts: Option<TablePartsXml>,
-
     #[serde(rename = "pivotTables", skip_serializing_if = "Option::is_none")]
     pub pivot_tables: Option<PivotTablesXml>,
+
+    #[serde(rename = "tableParts", skip_serializing_if = "Option::is_none")]
+    pub table_parts: Option<TablePartsXml>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Default, Clone)]

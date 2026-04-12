@@ -216,6 +216,10 @@ impl Workbook {
                 r#"<Override PartName="/xl/pivotCache/pivotCacheDefinition{}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml"/>"#,
                 pc_id
             ));
+            pt_overrides.push_str(&format!(
+                r#"<Override PartName="/xl/pivotCache/pivotCacheRecords{}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheRecords+xml"/>"#,
+                pc_id
+            ));
         }
 
 
@@ -244,7 +248,24 @@ impl Workbook {
             .map(|(idx, (name, worksheet))| {
                 let sheet_id = (idx + 1) as u32;
                 let path = format!("xl/worksheets/sheet{}.xml", sheet_id);
-                let mut data = String::from_utf8(worksheet.to_xml_bytes().unwrap_or_default())
+                                let pt_xml_struct = if let Some(pts) = sheet_pivot_tables.get(name) {
+                    let mut pt_refs = Vec::new();
+                    for (pt_id, pc_id) in pts {
+                        pt_refs.push(crate::xml::worksheet::PivotTableRefXml {
+                            cache_id: *pc_id,
+                            name: format!("PivotTable{}", pt_id),
+                            r_id: format!("rId_pt_{}", pt_id),
+                        });
+                    }
+                    println!("Constructed pt_xml_struct for {}: {:?}", name, pt_refs);
+                    Some(crate::xml::worksheet::PivotTablesXml {
+                        pivot_tables: pt_refs,
+                    })
+                } else {
+                    None
+                };
+
+                let mut data = String::from_utf8(worksheet.to_xml_bytes(pt_xml_struct).unwrap_or_default())
                     .unwrap_or_default();
 
                 let mut sheet_rels = String::new();
@@ -258,23 +279,13 @@ impl Workbook {
                 let mut has_rels = false;
 
                 if let Some(pts) = sheet_pivot_tables.get(name) {
-                    let mut pt_xml = String::new();
-                    pt_xml.push_str("<pivotTables>");
-                    for (pt_id, pc_id) in pts {
+                    for (pt_id, _) in pts {
                         sheet_rels.push_str(&format!(
                             r#"<Relationship Id="rId_pt_{}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotTable" Target="../pivotTables/pivotTable{}.xml"/>"#,
                             pt_id, pt_id
                         ));
                         has_rels = true;
-                        
-                        pt_xml.push_str(&format!(
-                            r#"<pivotTable cacheId="{}" name="PivotTable{}" r:id="rId_pt_{}"/>"#,
-                            pc_id, pt_id, pt_id
-                        ));
                     }
-                    pt_xml.push_str("</pivotTables>");
-                    
-                    data = data.replace("</worksheet>", &format!("{}</worksheet>", pt_xml));
                 }
 
                 for (_coord, url) in worksheet.hyperlinks.iter() {
@@ -642,7 +653,17 @@ impl Workbook {
         let mut pivot_caches = Vec::new();
         for (pt_id, pc_id, pc_xml, pt_xml) in pt_data_list {
             self.archive.write_file(&format!("xl/pivotCache/pivotCacheDefinition{}.xml", pc_id), pc_xml);
+            self.archive.write_file(&format!("xl/pivotCache/pivotCacheRecords{}.xml", pc_id), br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<pivotCacheRecords xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="0"/>"#.to_vec());
             self.archive.write_file(&format!("xl/pivotTables/pivotTable{}.xml", pt_id), pt_xml);
+            
+            let mut pc_rels = String::new();
+            pc_rels.push_str(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+"#);
+            pc_rels.push_str(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#);
+            pc_rels.push_str(&format!(r#"<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheRecords" Target="pivotCacheRecords{}.xml"/>"#, pc_id));
+            pc_rels.push_str("</Relationships>");
+            self.archive.write_file(&format!("xl/pivotCache/_rels/pivotCacheDefinition{}.xml.rels", pc_id), pc_rels.into_bytes());
             
             let mut pt_rels = String::new();
             pt_rels.push_str(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

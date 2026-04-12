@@ -107,12 +107,12 @@ impl PivotTableOptions {
         let mut xml = String::new();
         xml.push_str(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#);
         xml.push('\n');
-        xml.push_str(r#"<pivotCacheDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" invalid="1" refreshOnLoad="1" recordCount="0">"#);
+        xml.push_str(r#"<pivotCacheDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1" invalid="1" refreshOnLoad="1" recordCount="0">"#);
         xml.push_str(&format!(r#"<cacheSource type="worksheet"><worksheetSource ref="{}" sheet="{}"/></cacheSource>"#, source_ref, source_sheet));
         
         xml.push_str(&format!(r#"<cacheFields count="{}">"#, headers.len()));
         for header in headers {
-            xml.push_str(&format!(r#"<cacheField name="{}" numFmtId="0"><sharedItems count="0"/></cacheField>"#, header));
+            xml.push_str(&format!(r#"<cacheField name="{}" numFmtId="0"><sharedItems containsBlank="1" count="0"><m/></sharedItems></cacheField>"#, header));
         }
         xml.push_str(r#"</cacheFields></pivotCacheDefinition>"#);
         xml.into_bytes()
@@ -144,7 +144,7 @@ impl PivotTableOptions {
             if show_all {
                 xml.push_str(r#"<pivotField showAll="0"/>"#);
             } else {
-                xml.push_str(&format!(r#"<pivotField{} showAll="0"><items count="1"><item t="default"/></items></pivotField>"#, axis));
+                xml.push_str(&format!(r#"<pivotField{} compact="0" outline="0" showAll="0" defaultSubtotal="1"><items count="1"><item t="default"/></items></pivotField>"#, axis));
             }
         }
         xml.push_str(r#"</pivotFields>"#);
@@ -159,7 +159,7 @@ impl PivotTableOptions {
             }
             xml.push_str(r#"</rowFields>"#);
             
-            xml.push_str(r#"<rowItems count="1"><i/></rowItems>"#);
+            xml.push_str(r#"<rowItems count="1"><i><x/></i></rowItems>"#);
         }
 
         // Col Fields
@@ -171,6 +171,7 @@ impl PivotTableOptions {
                 }
             }
             xml.push_str(r#"</colFields>"#);
+            xml.push_str(r#"<colItems count="1"><i/></colItems>"#);
         }
         
         // Page Fields (Filters)
