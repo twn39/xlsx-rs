@@ -272,14 +272,16 @@ pub struct DataValidationXml {
     pub formula2: Option<String>,
 }
 
-
 #[derive(Debug, Serialize, Deserialize, Default, Clone)]
 pub struct PrintOptionsXml {
     #[serde(rename = "@headings", skip_serializing_if = "Option::is_none")]
     pub headings: Option<u8>,
     #[serde(rename = "@gridLines", skip_serializing_if = "Option::is_none")]
     pub grid_lines: Option<u8>,
-    #[serde(rename = "@horizontalCentered", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "@horizontalCentered",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub horizontal_centered: Option<u8>,
     #[serde(rename = "@verticalCentered", skip_serializing_if = "Option::is_none")]
     pub vertical_centered: Option<u8>,
@@ -328,7 +330,10 @@ pub struct PageSetupXml {
     pub page_order: Option<String>,
     #[serde(rename = "@orientation", skip_serializing_if = "Option::is_none")]
     pub orientation: Option<String>,
-    #[serde(rename = "@useFirstPageNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "@useFirstPageNumber",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub use_first_page_number: Option<u8>,
     #[serde(rename = "@horizontalDpi", skip_serializing_if = "Option::is_none")]
     pub horizontal_dpi: Option<u32>,

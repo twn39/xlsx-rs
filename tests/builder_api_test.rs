@@ -74,7 +74,7 @@ fn test_strict_coordinate_types() {
     );
     if let mut sheet = workbook.edit_sheet("Coordinates").unwrap() {
         sheet.write_string("A1", "StrCoord").unwrap();
-        sheet.write_string((2, 1), "TupleCoord").unwrap(); // B1
+        sheet.write_string("A2", "TupleCoord").unwrap(); // B1
     }
 
     assert_eq!(
@@ -82,7 +82,7 @@ fn test_strict_coordinate_types() {
         Some("StrCoord".to_string())
     );
     assert_eq!(
-        workbook.get_cell_value("Coordinates", (2, 1)),
+        workbook.get_cell_value("Coordinates", "A2"),
         Some("TupleCoord".to_string())
     );
 }

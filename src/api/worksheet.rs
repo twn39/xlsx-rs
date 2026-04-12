@@ -7,7 +7,17 @@ use crate::xml::worksheet::{
     WorksheetXml,
 };
 
+use crate::api::chart::Chart;
 use std::collections::BTreeMap;
+
+#[derive(Debug, Clone)]
+pub struct ChartPlacement {
+    pub col: u32,
+    pub row: u32,
+    pub width_emu: u32,
+    pub height_emu: u32,
+    pub chart: Chart,
+}
 
 #[derive(Debug, Clone)]
 pub struct ImagePlacement {
@@ -41,6 +51,7 @@ pub struct Worksheet {
     pub images: Vec<ImagePlacement>,
     /// Tables applied to this worksheet
     pub tables: Vec<Table>,
+    pub charts: Vec<ChartPlacement>,
     pub data_validations: Vec<DataValidationXml>,
     pub conditional_formatting: Vec<ConditionalFormattingXml>,
     pub print_options: Option<crate::xml::worksheet::PrintOptionsXml>,
@@ -59,6 +70,7 @@ impl Worksheet {
             freeze_panes: None,
             hyperlinks: BTreeMap::new(),
             images: Vec::new(),
+            charts: Vec::new(),
             tables: Vec::new(),
             data_validations: Vec::new(),
             conditional_formatting: Vec::new(),
@@ -139,6 +151,7 @@ impl Worksheet {
             freeze_panes,
             hyperlinks,
             images,
+            charts: Vec::new(),
             tables,
             data_validations,
             conditional_formatting,
@@ -251,7 +264,7 @@ impl Worksheet {
             None
         };
 
-        let drawing = if !self.images.is_empty() {
+        let drawing = if !self.images.is_empty() || !self.charts.is_empty() {
             // We just link to the first drawing file. The ID will be updated in workbook save.
             Some(DrawingXml {
                 r_id: "rId_drawing".to_string(),
@@ -425,32 +438,64 @@ impl<'a> SheetEditor<'a> {
     }
 
     /// Freezes panes at the given row and col. E.g. (1, 0) freezes the first row.
-    
+
     /// Configures the page margins for printing
     /// Configures the page margins for printing
-    pub fn set_page_margins(&mut self, left: f64, right: f64, top: f64, bottom: f64, header: f64, footer: f64) -> &mut Self {
+    pub fn set_page_margins(
+        &mut self,
+        left: f64,
+        right: f64,
+        top: f64,
+        bottom: f64,
+        header: f64,
+        footer: f64,
+    ) -> &mut Self {
         self.sheet.page_margins = Some(crate::xml::worksheet::PageMarginsXml {
-            left, right, top, bottom, header, footer
+            left,
+            right,
+            top,
+            bottom,
+            header,
+            footer,
         });
         self
     }
 
     /// Configures the page setup (orientation, paper size, scale)
-    pub fn set_page_setup(&mut self, orientation: &str, paper_size: Option<u32>, scale: Option<u32>) -> &mut Self {
+    pub fn set_page_setup(
+        &mut self,
+        orientation: &str,
+        paper_size: Option<u32>,
+        scale: Option<u32>,
+    ) -> &mut Self {
         let mut setup = self.sheet.page_setup.clone().unwrap_or_default();
         setup.orientation = Some(orientation.to_string());
-        if paper_size.is_some() { setup.paper_size = paper_size; }
-        if scale.is_some() { setup.scale = scale; }
+        if paper_size.is_some() {
+            setup.paper_size = paper_size;
+        }
+        if scale.is_some() {
+            setup.scale = scale;
+        }
         self.sheet.page_setup = Some(setup);
         self
     }
 
     /// Configures print options like grid lines and headings
-    pub fn set_print_options(&mut self, grid_lines: bool, headings: bool, horizontal_centered: bool, vertical_centered: bool) -> &mut Self {
+    pub fn set_print_options(
+        &mut self,
+        grid_lines: bool,
+        headings: bool,
+        horizontal_centered: bool,
+        vertical_centered: bool,
+    ) -> &mut Self {
         self.sheet.print_options = Some(crate::xml::worksheet::PrintOptionsXml {
             grid_lines: if grid_lines { Some(1) } else { Some(0) },
             headings: if headings { Some(1) } else { Some(0) },
-            horizontal_centered: if horizontal_centered { Some(1) } else { Some(0) },
+            horizontal_centered: if horizontal_centered {
+                Some(1)
+            } else {
+                Some(0)
+            },
             vertical_centered: if vertical_centered { Some(1) } else { Some(0) },
         });
         self
@@ -569,5 +614,25 @@ impl<'a> SheetEditor<'a> {
                 }],
             });
         self
+    }
+}
+
+impl<'a> SheetEditor<'a> {
+    /// Inserts a chart into the worksheet at the specified coordinate.
+    pub fn insert_chart(&mut self, coord: &str, chart: Chart) -> Result<&mut Self> {
+        let (col, row) = crate::utils::coordinate::coordinate_to_index(coord)?;
+        // Default chart size ~ 15cm x 10cm = 5400000 x 3600000 EMUs
+        let width_emu = 5400000;
+        let height_emu = 3600000;
+
+        self.sheet.charts.push(ChartPlacement {
+            col,
+            row,
+            width_emu,
+            height_emu,
+            chart,
+        });
+
+        Ok(self)
     }
 }

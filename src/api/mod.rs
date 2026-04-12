@@ -1,4 +1,6 @@
 pub mod cell;
+pub mod chart;
+pub mod relationship;
 pub mod rich_text;
 pub mod shared_strings;
 pub mod stream_reader;
@@ -6,4 +8,3 @@ pub mod stream_writer;
 pub mod styles;
 pub mod workbook;
 pub mod worksheet;
-pub mod relationship;

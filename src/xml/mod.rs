@@ -1,3 +1,4 @@
+pub mod chart;
 pub mod drawings;
 pub mod shared_strings;
 pub mod styles;

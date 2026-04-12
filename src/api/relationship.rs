@@ -51,7 +51,7 @@ impl RelationshipManager {
         xml.push_str("</Relationships>");
         xml
     }
-    
+
     pub fn is_empty(&self) -> bool {
         self.relationships.is_empty()
     }

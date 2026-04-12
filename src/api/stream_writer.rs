@@ -177,48 +177,90 @@ pub struct SheetStreamWriter<'a, W: Write + Seek> {
 }
 
 impl<'a, W: Write + Seek> SheetStreamWriter<'a, W> {
-
     fn write_pre_data_tags(&mut self) -> Result<()> {
         if let Some((row, col, ref top_left)) = self.freeze_panes {
             write!(
                 self.parent.zip,
                 "<sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"{}\" xSplit=\"{}\" topLeftCell=\"{}\" activePane=\"{}\" state=\"frozenSplit\"/></sheetView></sheetViews>",
-                row, col, top_left,
-                if row > 0 && col > 0 { "bottomRight" } else if row > 0 { "bottomLeft" } else { "topRight" }
+                row,
+                col,
+                top_left,
+                if row > 0 && col > 0 {
+                    "bottomRight"
+                } else if row > 0 {
+                    "bottomLeft"
+                } else {
+                    "topRight"
+                }
             )?;
         }
         if !self.col_widths.is_empty() {
             write!(self.parent.zip, "<cols>")?;
             for (col, width) in &self.col_widths {
-                write!(self.parent.zip, "<col min=\"{}\" max=\"{}\" width=\"{}\" customWidth=\"1\"/>", col, col, width)?;
+                write!(
+                    self.parent.zip,
+                    "<col min=\"{}\" max=\"{}\" width=\"{}\" customWidth=\"1\"/>",
+                    col, col, width
+                )?;
             }
             write!(self.parent.zip, "</cols>")?;
         }
         Ok(())
     }
 
-    
-    pub fn set_page_margins(&mut self, left: f64, right: f64, top: f64, bottom: f64, header: f64, footer: f64) -> &mut Self {
+    pub fn set_page_margins(
+        &mut self,
+        left: f64,
+        right: f64,
+        top: f64,
+        bottom: f64,
+        header: f64,
+        footer: f64,
+    ) -> &mut Self {
         self.page_margins = Some(crate::xml::worksheet::PageMarginsXml {
-            left, right, top, bottom, header, footer
+            left,
+            right,
+            top,
+            bottom,
+            header,
+            footer,
         });
         self
     }
 
-    pub fn set_page_setup(&mut self, orientation: &str, paper_size: Option<u32>, scale: Option<u32>) -> &mut Self {
+    pub fn set_page_setup(
+        &mut self,
+        orientation: &str,
+        paper_size: Option<u32>,
+        scale: Option<u32>,
+    ) -> &mut Self {
         let mut setup = self.page_setup.clone().unwrap_or_default();
         setup.orientation = Some(orientation.to_string());
-        if paper_size.is_some() { setup.paper_size = paper_size; }
-        if scale.is_some() { setup.scale = scale; }
+        if paper_size.is_some() {
+            setup.paper_size = paper_size;
+        }
+        if scale.is_some() {
+            setup.scale = scale;
+        }
         self.page_setup = Some(setup);
         self
     }
 
-    pub fn set_print_options(&mut self, grid_lines: bool, headings: bool, horizontal_centered: bool, vertical_centered: bool) -> &mut Self {
+    pub fn set_print_options(
+        &mut self,
+        grid_lines: bool,
+        headings: bool,
+        horizontal_centered: bool,
+        vertical_centered: bool,
+    ) -> &mut Self {
         self.print_options = Some(crate::xml::worksheet::PrintOptionsXml {
             grid_lines: if grid_lines { Some(1) } else { Some(0) },
             headings: if headings { Some(1) } else { Some(0) },
-            horizontal_centered: if horizontal_centered { Some(1) } else { Some(0) },
+            horizontal_centered: if horizontal_centered {
+                Some(1)
+            } else {
+                Some(0)
+            },
             vertical_centered: if vertical_centered { Some(1) } else { Some(0) },
         });
         self
@@ -231,7 +273,7 @@ impl<'a, W: Write + Seek> SheetStreamWriter<'a, W> {
         self.header_footer = Some(hf);
         self
     }
-pub fn set_col_width(&mut self, col: u32, width: f64) -> &mut Self {
+    pub fn set_col_width(&mut self, col: u32, width: f64) -> &mut Self {
         self.col_widths.insert(col, width);
         self
     }
@@ -247,7 +289,11 @@ pub fn set_col_width(&mut self, col: u32, width: f64) -> &mut Self {
         self
     }
 
-    pub fn add_hyperlink<C: crate::utils::coordinate::Coordinate>(&mut self, coord: C, url: &str) -> &mut Self {
+    pub fn add_hyperlink<C: crate::utils::coordinate::Coordinate>(
+        &mut self,
+        coord: C,
+        url: &str,
+    ) -> &mut Self {
         if let Ok((col, row)) = coord.into_tuple() {
             let coord_str = crate::utils::coordinate::index_to_coordinate(col, row);
             self.hyperlinks.insert(coord_str, url.to_string());
@@ -345,7 +391,11 @@ pub fn set_col_width(&mut self, col: u32, width: f64) -> &mut Self {
         self.parent.zip.write_all(b"</sheetData>\n")?;
 
         if !self.merge_cells.is_empty() {
-            write!(self.parent.zip, "<mergeCells count=\"{}\">", self.merge_cells.len())?;
+            write!(
+                self.parent.zip,
+                "<mergeCells count=\"{}\">",
+                self.merge_cells.len()
+            )?;
             for m in &self.merge_cells {
                 write!(self.parent.zip, "<mergeCell ref=\"{}\"/>", m)?;
             }
@@ -362,11 +412,14 @@ pub fn set_col_width(&mut self, col: u32, width: f64) -> &mut Self {
                     url,
                     Some("External"),
                 );
-                write!(self.parent.zip, "<hyperlink ref=\"{}\" r:id=\"{}\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"/>", coord, r_id)?;
+                write!(
+                    self.parent.zip,
+                    "<hyperlink ref=\"{}\" r:id=\"{}\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"/>",
+                    coord, r_id
+                )?;
             }
             write!(self.parent.zip, "</hyperlinks>")?;
         }
-
 
         if let Some(po) = &self.print_options {
             let mut po_buf = String::new();
@@ -396,9 +449,12 @@ pub fn set_col_width(&mut self, col: u32, width: f64) -> &mut Self {
 
         if !rel_manager.is_empty() {
             let rels_path = format!("xl/worksheets/_rels/sheet{}.xml.rels", self.sheet_id);
-            let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
             self.parent.zip.start_file(rels_path, options)?;
-            self.parent.zip.write_all(rel_manager.to_xml_string().as_bytes())?;
+            self.parent
+                .zip
+                .write_all(rel_manager.to_xml_string().as_bytes())?;
         }
 
         Ok(())

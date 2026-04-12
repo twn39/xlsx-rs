@@ -171,7 +171,7 @@ impl Workbook {
             String,
             Vec<u8>,
             Option<String>,
-            Option<(String, String, String)>,
+            Option<(String, String, String, Vec<(Vec<u8>, String, usize)>)>,
             Option<Vec<(String, String)>>, // tables: Vec<(table_xml, table_rel_id)>
         )> = sheets_ref
             .into_par_iter()
@@ -268,7 +268,7 @@ impl Workbook {
                 data = data.replace(r#" id="rId"#, r#" r:id="rId"#);
 
                 // Handle drawings mapping
-                let drawing_data = if !worksheet.images.is_empty() {
+                let drawing_data = if !worksheet.images.is_empty() || !worksheet.charts.is_empty() {
                     let assigned_r_id = rel_id;
                     rel_id += 1;
                     sheet_rels.push_str(&format!(
@@ -283,6 +283,9 @@ impl Workbook {
                     drawing_rels.push_str(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#);
                     drawing_rels.push('\n');
                     drawing_rels.push_str(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#);
+
+                    let mut chart_data_list = Vec::new();
+                    let mut c_idx = 1;
 
                     for (img_idx, img) in worksheet.images.iter().enumerate() {
                         let inner_r_id = img_idx + 1;
@@ -349,6 +352,39 @@ impl Workbook {
                         };
                         drawing_xml.two_cell_anchors.push(anchor);
                     }
+
+                    for chart_placement in worksheet.charts.iter() {
+                        let inner_r_id = worksheet.images.len() + c_idx;
+                        let chart_name = format!("chart{}.xml", (sheet_id - 1) * 10 + c_idx as u32);
+
+                        drawing_rels.push_str(&format!(
+                            r#"<Relationship Id="rId{}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/{}"/>"#,
+                            inner_r_id, chart_name
+                        ));
+
+                        // Add TwoCellAnchor for Char
+                        let anchor = crate::xml::drawings::TwoCellAnchorXml {
+                            from: crate::xml::drawings::MarkerXml {
+                                col: chart_placement.col - 1,
+                                col_off: 0,
+                                row: chart_placement.row - 1,
+                                row_off: 0,
+                            },
+                            to: crate::xml::drawings::MarkerXml {
+                                col: chart_placement.col - 1 + 8, // Arbitrary width ~8 cols
+                                col_off: chart_placement.width_emu,
+                                row: chart_placement.row - 1 + 15, // Arbitrary height ~15 rows
+                                row_off: chart_placement.height_emu,
+                            },
+                            pic: crate::xml::drawings::PicXml::default(), // Not used for chart, but struct requires it currently
+                            client_data: crate::xml::drawings::EmptyXml::default(),
+                        };
+                        drawing_xml.two_cell_anchors.push(anchor);
+
+                        chart_data_list.push((chart_placement.chart.to_xml_bytes(), chart_name, inner_r_id));
+                        c_idx += 1;
+                    }
+
                     drawing_rels.push_str("</Relationships>");
 
                     let mut d_buf = String::new();
@@ -358,15 +394,24 @@ impl Workbook {
                     let mut inner_buf = String::new();
                     quick_xml::se::to_writer(&mut inner_buf, &drawing_xml).unwrap();
                     // Inject missing namespaces
+                    for (_, _, inner_r_id) in chart_data_list.iter() {
+                        let pic_tag = r#"<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="0" name=""/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r="" r:embed=""/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst=""><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>"#;
+                        let graphic_frame = format!(
+                            r#"<xdr:graphicFrame><xdr:nvGraphicFramePr><xdr:cNvPr id="{}" name="Chart {}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId{}"/></a:graphicData></a:graphic></xdr:graphicFrame>"#,
+                            inner_r_id, inner_r_id, inner_r_id
+                        );
+                        inner_buf = inner_buf.replacen(pic_tag, &graphic_frame, 1);
+                    }
+
                     inner_buf = inner_buf.replace("<xdr:wsDr>", r#"<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">"#);
                     d_buf.push_str(&inner_buf);
 
-                    Some((d_buf, drawing_rels, format!("rId{}", assigned_r_id)))
+                    Some((d_buf, drawing_rels, format!("rId{}", assigned_r_id), chart_data_list))
                     } else {
                     None
                     };
 
-                    if let Some((_, _, ref d_r_id)) = drawing_data {
+                    if let Some((_, _, ref d_r_id, _)) = drawing_data {
                     data = data.replace(r#"r:id="rId_drawing""#, &format!(r#"r:id="{}""#, d_r_id));
                     } else {
                     data = data.replace(r#"<drawing r:id="rId_drawing"/>"#, "");
@@ -399,7 +444,7 @@ impl Workbook {
                 );
             }
 
-            if let Some((draw_xml, draw_rels, _)) = drawing_data {
+            if let Some((draw_xml, draw_rels, _, charts)) = drawing_data {
                 self.archive.write_file(
                     &format!("xl/drawings/drawing{}.xml", sheet_id),
                     draw_xml.into_bytes(),
@@ -413,6 +458,15 @@ impl Workbook {
                     r#"<Override PartName="/xl/drawings/drawing{}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>"#,
                     sheet_id
                 ));
+
+                for (chart_xml, chart_name, _) in charts {
+                    self.archive
+                        .write_file(&format!("xl/charts/{}", chart_name), chart_xml);
+                    overrides_xml.push_str(&format!(
+                        r#"<Override PartName="/xl/charts/{}" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>"#,
+                        chart_name
+                    ));
+                }
             }
 
             if let Some(tables) = tables_data {
