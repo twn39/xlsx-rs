@@ -1,0 +1,28 @@
+[package]
+name = "xlsx-rs"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+quick-xml = { version = "0.39.2", features = ["serialize", "overlapped-lists"] }
+rayon = "1.11.0"
+rustc-hash = "2.1.2"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_derive = "1.0.228"
+thiserror = "2.0.18"
+zip = "8.5.1"
+
+[dev-dependencies]
+criterion = "0.8.2"
+
+[[bench]]
+name = "excel_benchmark"
+harness = false
+
+[[bench]]
+name = "hash_benchmark"
+harness = false
+
+[[bench]]
+name = "openxlsx_comparison"
+harness = false

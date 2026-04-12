@@ -1,0 +1,169 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Serialize, Deserialize, Default)]
+#[serde(rename = "worksheet")]
+pub struct WorksheetXml {
+    #[serde(rename = "@xmlns", default = "default_xmlns")]
+    pub xmlns: String,
+
+    #[serde(rename = "@xmlns:r", default = "default_xmlns_r")]
+    pub xmlns_r: String,
+
+    #[serde(rename = "sheetViews", skip_serializing_if = "Option::is_none")]
+    pub sheet_views: Option<SheetViewsXml>,
+
+    #[serde(rename = "sheetFormatPr", skip_serializing_if = "Option::is_none")]
+    pub sheet_format_pr: Option<SheetFormatPrXml>,
+
+    #[serde(rename = "cols", skip_serializing_if = "Option::is_none")]
+    pub cols: Option<ColsXml>,
+
+    #[serde(rename = "sheetData")]
+    pub sheet_data: SheetDataXml,
+
+    #[serde(rename = "mergeCells", skip_serializing_if = "Option::is_none")]
+    pub merge_cells: Option<MergeCellsXml>,
+
+    #[serde(rename = "hyperlinks", skip_serializing_if = "Option::is_none")]
+    pub hyperlinks: Option<HyperlinksXml>,
+}
+
+fn default_xmlns() -> String {
+    "http://schemas.openxmlformats.org/spreadsheetml/2006/main".to_string()
+}
+
+fn default_xmlns_r() -> String {
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships".to_string()
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct SheetViewsXml {
+    #[serde(rename = "sheetView", default)]
+    pub sheet_views: Vec<SheetViewXml>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct SheetViewXml {
+    #[serde(rename = "@tabSelected", skip_serializing_if = "Option::is_none")]
+    pub tab_selected: Option<u8>,
+
+    #[serde(rename = "@workbookViewId")]
+    pub workbook_view_id: u32,
+
+    #[serde(rename = "pane", skip_serializing_if = "Option::is_none")]
+    pub pane: Option<PaneXml>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct PaneXml {
+    #[serde(rename = "@xSplit", skip_serializing_if = "Option::is_none")]
+    pub x_split: Option<u32>,
+
+    #[serde(rename = "@ySplit", skip_serializing_if = "Option::is_none")]
+    pub y_split: Option<u32>,
+
+    #[serde(rename = "@topLeftCell", skip_serializing_if = "Option::is_none")]
+    pub top_left_cell: Option<String>,
+
+    #[serde(rename = "@activePane", skip_serializing_if = "Option::is_none")]
+    pub active_pane: Option<String>,
+
+    #[serde(rename = "@state", skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct SheetFormatPrXml {
+    #[serde(rename = "@defaultRowHeight")]
+    pub default_row_height: f64,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct ColsXml {
+    #[serde(rename = "col", default)]
+    pub cols: Vec<ColXml>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct ColXml {
+    #[serde(rename = "@min")]
+    pub min: u32,
+
+    #[serde(rename = "@max")]
+    pub max: u32,
+
+    #[serde(rename = "@width")]
+    pub width: f64,
+
+    #[serde(rename = "@customWidth", skip_serializing_if = "Option::is_none")]
+    pub custom_width: Option<u8>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default)]
+pub struct SheetDataXml {
+    #[serde(rename = "row", default)]
+    pub rows: Vec<RowXml>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default)]
+pub struct RowXml {
+    #[serde(rename = "@r")]
+    pub r: u32,
+
+    #[serde(rename = "@ht", skip_serializing_if = "Option::is_none")]
+    pub ht: Option<f64>,
+
+    #[serde(rename = "@customHeight", skip_serializing_if = "Option::is_none")]
+    pub custom_height: Option<u8>,
+
+    #[serde(rename = "c", default)]
+    pub cells: Vec<CellXml>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default)]
+pub struct CellXml {
+    #[serde(rename = "@r")]
+    pub r: String,
+
+    #[serde(rename = "@t", skip_serializing_if = "Option::is_none")]
+    pub t: Option<String>,
+
+    #[serde(rename = "@s", skip_serializing_if = "Option::is_none")]
+    pub s: Option<u32>,
+
+    #[serde(rename = "f", skip_serializing_if = "Option::is_none")]
+    pub f: Option<String>,
+
+    #[serde(rename = "v", skip_serializing_if = "Option::is_none")]
+    pub v: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct MergeCellsXml {
+    #[serde(rename = "@count", skip_serializing_if = "Option::is_none")]
+    pub count: Option<usize>,
+
+    #[serde(rename = "mergeCell", default)]
+    pub merge_cell: Vec<MergeCellXml>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct MergeCellXml {
+    #[serde(rename = "@ref")]
+    pub ref_str: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct HyperlinksXml {
+    #[serde(rename = "hyperlink", default)]
+    pub hyperlinks: Vec<HyperlinkXml>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub struct HyperlinkXml {
+    #[serde(rename = "@ref")]
+    pub ref_str: String,
+
+    #[serde(rename = "@r:id")]
+    pub r_id: String,
+}

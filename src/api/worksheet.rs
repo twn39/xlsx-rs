@@ -1,0 +1,344 @@
+use crate::api::cell::Cell;
+use crate::error::Result;
+use crate::xml::worksheet::{
+    CellXml, ColXml, ColsXml, HyperlinkXml, HyperlinksXml, MergeCellXml, MergeCellsXml, PaneXml,
+    RowXml, SheetDataXml, SheetFormatPrXml, SheetViewXml, SheetViewsXml, WorksheetXml,
+};
+
+use std::collections::BTreeMap;
+
+pub struct Worksheet {
+    /// BTreeMap stores cells by (row, col)
+    pub cells: BTreeMap<(u32, u32), Cell>,
+    pub col_widths: BTreeMap<u32, f64>,
+    pub row_heights: BTreeMap<u32, f64>,
+    pub merge_cells: Vec<String>,
+    /// (split_row, split_col, top_left_cell)
+    pub freeze_panes: Option<(u32, u32, String)>,
+    /// Maps Cell coord (e.g. "A1") to URL
+    pub hyperlinks: BTreeMap<String, String>,
+}
+
+impl Worksheet {
+    pub fn new() -> Self {
+        Self {
+            cells: BTreeMap::new(),
+            col_widths: BTreeMap::new(),
+            row_heights: BTreeMap::new(),
+            merge_cells: Vec::new(),
+            freeze_panes: None,
+            hyperlinks: BTreeMap::new(),
+        }
+    }
+
+    pub fn from_xml_bytes(data: &[u8]) -> Result<Self> {
+        let xml: WorksheetXml = quick_xml::de::from_reader(data)?;
+        let mut cells = BTreeMap::new();
+        let mut col_widths = BTreeMap::new();
+        let mut row_heights = BTreeMap::new();
+        let mut merge_cells = Vec::new();
+        let mut freeze_panes = None;
+        let hyperlinks = BTreeMap::new();
+
+        if let Some(views) = xml.sheet_views {
+            if let Some(view) = views.sheet_views.first() {
+                if let Some(pane) = &view.pane {
+                    if pane.state.as_deref() == Some("frozen")
+                        || pane.state.as_deref() == Some("frozenSplit")
+                    {
+                        freeze_panes = Some((
+                            pane.y_split.unwrap_or(0),
+                            pane.x_split.unwrap_or(0),
+                            pane.top_left_cell.clone().unwrap_or_default(),
+                        ));
+                    }
+                }
+            }
+        }
+
+        if let Some(cols) = xml.cols {
+            for col in cols.cols {
+                for c in col.min..=col.max {
+                    col_widths.insert(c, col.width);
+                }
+            }
+        }
+
+        if let Some(merges) = xml.merge_cells {
+            for m in merges.merge_cell {
+                merge_cells.push(m.ref_str);
+            }
+        }
+
+        for row in xml.sheet_data.rows {
+            let r_index = row.r;
+            if let Some(ht) = row.ht {
+                row_heights.insert(r_index, ht);
+            }
+            for cell_xml in row.cells {
+                // Determine col index from cell_xml.r (e.g. "A1")
+                if let Ok((col_idx, row_idx)) =
+                    crate::utils::coordinate::coordinate_to_index(&cell_xml.r)
+                {
+                    cells.insert((row_idx, col_idx), Cell::from_xml(&cell_xml));
+                }
+            }
+        }
+
+        Ok(Self {
+            cells,
+            col_widths,
+            row_heights,
+            merge_cells,
+            freeze_panes,
+            hyperlinks,
+        })
+    }
+
+    pub fn to_xml_bytes(&self) -> Result<Vec<u8>> {
+        let mut rows = Vec::new();
+        let mut current_row_idx = None;
+        let mut current_cells = Vec::new();
+
+        // `self.cells` is a BTreeMap ordered by `(row, col)`, which means iterating it
+        // perfectly produces sequential rows and cells.
+        for (&(row_idx, col_idx), cell) in &self.cells {
+            if Some(row_idx) != current_row_idx {
+                if let Some(r) = current_row_idx {
+                    let ht = self.row_heights.get(&r).copied();
+                    let custom_height = if ht.is_some() { Some(1) } else { None };
+                    rows.push(RowXml {
+                        r,
+                        ht,
+                        custom_height,
+                        cells: current_cells,
+                    });
+                }
+                current_row_idx = Some(row_idx);
+                current_cells = Vec::new();
+            }
+            current_cells.push(cell.to_xml(row_idx, col_idx));
+        }
+
+        // Push the last row
+        if let Some(r) = current_row_idx {
+            let ht = self.row_heights.get(&r).copied();
+            let custom_height = if ht.is_some() { Some(1) } else { None };
+            rows.push(RowXml {
+                r,
+                ht,
+                custom_height,
+                cells: current_cells,
+            });
+        }
+
+        let sheet_views = if let Some((r, c, ref top_left)) = self.freeze_panes {
+            Some(SheetViewsXml {
+                sheet_views: vec![SheetViewXml {
+                    tab_selected: Some(1),
+                    workbook_view_id: 0,
+                    pane: Some(PaneXml {
+                        y_split: if r > 0 { Some(r) } else { None },
+                        x_split: if c > 0 { Some(c) } else { None },
+                        top_left_cell: if !top_left.is_empty() {
+                            Some(top_left.clone())
+                        } else {
+                            None
+                        },
+                        active_pane: Some("bottomRight".to_string()),
+                        state: Some("frozen".to_string()),
+                    }),
+                }],
+            })
+        } else {
+            None
+        };
+
+        let cols = if !self.col_widths.is_empty() {
+            let mut col_xmls = Vec::new();
+            for (&col_idx, &width) in &self.col_widths {
+                col_xmls.push(ColXml {
+                    min: col_idx,
+                    max: col_idx,
+                    width,
+                    custom_width: Some(1),
+                });
+            }
+            Some(ColsXml { cols: col_xmls })
+        } else {
+            None
+        };
+
+        let merge_cells = if !self.merge_cells.is_empty() {
+            Some(MergeCellsXml {
+                count: Some(self.merge_cells.len()),
+                merge_cell: self
+                    .merge_cells
+                    .iter()
+                    .map(|ref_str| MergeCellXml {
+                        ref_str: ref_str.clone(),
+                    })
+                    .collect(),
+            })
+        } else {
+            None
+        };
+
+        let hyperlinks = if !self.hyperlinks.is_empty() {
+            let mut items = Vec::new();
+            for (idx, (coord, _url)) in self.hyperlinks.iter().enumerate() {
+                items.push(HyperlinkXml {
+                    ref_str: coord.clone(),
+                    r_id: format!("rId{}", idx + 1), // This will be mapped correctly in the workbook save logic
+                });
+            }
+            Some(HyperlinksXml { hyperlinks: items })
+        } else {
+            None
+        };
+
+        let xml = WorksheetXml {
+            xmlns: "http://schemas.openxmlformats.org/spreadsheetml/2006/main".to_string(),
+            xmlns_r: "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+                .to_string(),
+            sheet_views,
+            sheet_format_pr: Some(SheetFormatPrXml {
+                default_row_height: 15.0,
+            }),
+            cols,
+            sheet_data: SheetDataXml { rows },
+            merge_cells,
+            hyperlinks,
+        };
+
+        let mut buf = String::new();
+        buf.push_str(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#);
+        buf.push('\n');
+        quick_xml::se::to_writer(&mut buf, &xml)?;
+        Ok(buf.into_bytes())
+    }
+
+    pub fn get_cell(&self, row: u32, col: u32) -> Option<&Cell> {
+        self.cells.get(&(row, col))
+    }
+
+    pub fn set_cell(&mut self, row: u32, col: u32, cell: Cell) {
+        self.cells.insert((row, col), cell);
+    }
+
+    pub fn write_string(
+        &mut self,
+        row: u32,
+        col: u32,
+        val: &str,
+        shared_strings: &mut crate::api::shared_strings::SharedStrings,
+    ) {
+        let idx = shared_strings.add_string(val.to_string());
+        self.set_cell(
+            row,
+            col,
+            Cell::new(crate::api::cell::CellValue::SharedString(idx)),
+        );
+    }
+
+    pub fn write_number(&mut self, row: u32, col: u32, val: f64) {
+        self.set_cell(
+            row,
+            col,
+            Cell::new(crate::api::cell::CellValue::Number(val)),
+        );
+    }
+}
+
+/// A fluent API writer that safely borrows parts of Workbook so you don't have to pass SharedStrings manually
+pub struct SheetEditor<'a> {
+    sheet: &'a mut Worksheet,
+    shared_strings: &'a mut crate::api::shared_strings::SharedStrings,
+}
+
+impl<'a> SheetEditor<'a> {
+    pub fn new(
+        sheet: &'a mut Worksheet,
+        shared_strings: &'a mut crate::api::shared_strings::SharedStrings,
+    ) -> Self {
+        Self {
+            sheet,
+            shared_strings,
+        }
+    }
+
+    pub fn write_string(&mut self, coord: &str, val: &str) -> Result<&mut Cell> {
+        let (col, row) = crate::utils::coordinate::coordinate_to_index(coord)?;
+        let idx = self.shared_strings.add_string(val.to_string());
+        let cell = Cell::new(crate::api::cell::CellValue::SharedString(idx));
+        self.sheet.set_cell(row, col, cell);
+        Ok(self.sheet.cells.get_mut(&(row, col)).unwrap())
+    }
+
+    pub fn write_rich_string(
+        &mut self,
+        coord: &str,
+        rich_text: crate::api::rich_text::RichText,
+    ) -> Result<&mut Cell> {
+        let (col, row) = crate::utils::coordinate::coordinate_to_index(coord)?;
+        let idx = self.shared_strings.add_rich_text(rich_text.runs);
+        let cell = Cell::new(crate::api::cell::CellValue::SharedString(idx));
+        self.sheet.set_cell(row, col, cell);
+        Ok(self.sheet.cells.get_mut(&(row, col)).unwrap())
+    }
+
+    pub fn write_number(&mut self, coord: &str, val: f64) -> Result<&mut Cell> {
+        let (col, row) = crate::utils::coordinate::coordinate_to_index(coord)?;
+        let cell = Cell::new(crate::api::cell::CellValue::Number(val));
+        self.sheet.set_cell(row, col, cell);
+        Ok(self.sheet.cells.get_mut(&(row, col)).unwrap())
+    }
+
+    pub fn write_bool(&mut self, coord: &str, val: bool) -> Result<&mut Cell> {
+        let (col, row) = crate::utils::coordinate::coordinate_to_index(coord)?;
+        let cell = Cell::new(crate::api::cell::CellValue::Boolean(val));
+        self.sheet.set_cell(row, col, cell);
+        Ok(self.sheet.cells.get_mut(&(row, col)).unwrap())
+    }
+
+    pub fn write_formula(&mut self, coord: &str, formula: &str) -> Result<&mut Cell> {
+        let (col, row) = crate::utils::coordinate::coordinate_to_index(coord)?;
+        let mut cell = Cell::new(crate::api::cell::CellValue::Empty);
+        cell.formula = Some(formula.to_string());
+        self.sheet.set_cell(row, col, cell);
+        Ok(self.sheet.cells.get_mut(&(row, col)).unwrap())
+    }
+
+    /// Sets the width of a single column (1-based index, e.g. 'A' is 1)
+    pub fn set_col_width(&mut self, col: u32, width: f64) -> &mut Self {
+        self.sheet.col_widths.insert(col, width);
+        self
+    }
+
+    /// Sets the height of a single row (1-based index)
+    pub fn set_row_height(&mut self, row: u32, height: f64) -> &mut Self {
+        self.sheet.row_heights.insert(row, height);
+        self
+    }
+
+    /// Merges cells based on a reference range like "A1:D1"
+    pub fn merge_cells(&mut self, range: &str) -> &mut Self {
+        self.sheet.merge_cells.push(range.to_string());
+        self
+    }
+
+    /// Freezes panes at the given row and col. E.g. (1, 0) freezes the first row.
+    pub fn freeze_panes(&mut self, row_split: u32, col_split: u32) -> &mut Self {
+        let top_left = crate::utils::coordinate::index_to_coordinate(col_split + 1, row_split + 1);
+        self.sheet.freeze_panes = Some((row_split, col_split, top_left));
+        self
+    }
+
+    /// Adds a hyperlink to the cell
+    pub fn add_hyperlink(&mut self, coord: &str, url: &str) -> &mut Self {
+        self.sheet
+            .hyperlinks
+            .insert(coord.to_string(), url.to_string());
+        self
+    }
+}
